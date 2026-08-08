@@ -1,0 +1,108 @@
+@import 'tailwindcss';
+
+/* Tailwind v4: dark mode se activa con la clase .dark en <html>, no con prefers-color-scheme */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-canvas: var(--gt-canvas);
+  --color-surface: var(--gt-surface);
+  --color-surface-2: var(--gt-surface-2);
+  --color-ink: var(--gt-ink);
+  --color-ink-muted: var(--gt-ink-muted);
+  --color-border: var(--gt-border);
+  --color-accent: var(--gt-accent);
+  --color-accent-ink: var(--gt-accent-ink);
+
+  --font-display: 'Teko', sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  /* Modo claro: hueso + superficies blancas */
+  --gt-canvas: #f3f1ea;
+  --gt-surface: #ffffff;
+  --gt-surface-2: #ece9e0;
+  --gt-ink: #14161b;
+  --gt-ink-muted: #5b6472;
+  --gt-border: #e2ded2;
+  --gt-accent: #ff4b26;
+  --gt-accent-ink: #14161b;
+}
+
+.dark {
+  /* Modo oscuro: grafito/carbono, nunca negro puro */
+  --gt-canvas: #12141a;
+  --gt-surface: #1b1e27;
+  --gt-surface-2: #232733;
+  --gt-ink: #f5f6f8;
+  --gt-ink-muted: #9aa0ac;
+  --gt-border: #2a2e3a;
+  --gt-accent: #ff5a36;
+  --gt-accent-ink: #14161b;
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* Cifras de peso/reps/crono: siempre con la fuente de display y numerales tabulares */
+.font-display {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.animate-sheet-in {
+  animation: sheet-in 220ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-in {
+    animation: none;
+  }
+}
+
+/* La única pieza de animación orquestada de la app: celebración de nuevo récord personal. */
+@keyframes pr-pop {
+  0% {
+    transform: scale(0.85) translateY(-10px);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.04) translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-pr-pop {
+  animation: pr-pop 380ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pr-pop {
+    animation: none;
+  }
+}

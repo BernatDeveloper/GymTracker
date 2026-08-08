@@ -1,0 +1,401 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useActiveWorkout } from '../hooks/useActiveWorkout'
+import { useExercises } from '../hooks/useExercises'
+import { useRestTimer } from '../hooks/useRestTimer'
+import { useWakeLock } from '../hooks/useWakeLock'
+import { useSettings } from '../hooks/useSettings'
+import { useSessions } from '../hooks/useSessions'
+import { computeWarmupSets } from '../lib/warmup'
+import { suggestProgression } from '../lib/progression'
+import { IconList, IconTrophy } from '../components/icons'
+import { NumberField } from '../components/NumberField'
+import { WorkoutPlanSheet } from '../components/WorkoutPlanSheet'
+
+const REST_PRESETS = [60, 90, 120, 180]
+
+export function ActiveWorkout() {
+  const navigate = useNavigate()
+  const {
+    session,
+    plan,
+    currentStep,
+    completedCount,
+    rest,
+    celebration,
+    dismissCelebration,
+    completeSet,
+    completeWarmupSet,
+    skipRest,
+    adjustRest,
+    setRestPreset,
+    finishWorkout,
+  } = useActiveWorkout()
+  useWakeLock(Boolean(session))
+  const settings = useSettings()
+  const finishedSessions = useSessions()
+  const allExercises = useExercises({ includeArchived: true })
+  const exercisesById = useMemo(
+    () => new Map((allExercises ?? []).map((exercise) => [exercise.id, exercise])),
+    [allExercises],
+  )
+
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(interval)
+  }, [])
+
+  const { isResting, remainingSeconds: restRemaining } = useRestTimer(rest?.endsAt ?? null)
+
+  const sessionExercise = session?.exercises.find((exercise) => exercise.order === currentStep?.order)
+  // El calentamiento (Fase 11) no debe rellenar el peso/reps de la serie efectiva: se ignora
+  // para el autorrelleno, igual que ya se ignora para el conteo del plan.
+  const workingSets = sessionExercise?.sets.filter((s) => !s.warmup) ?? []
+  const previousSet = workingSets[workingSets.length - 1]
+  const warmupLoggedCount = sessionExercise?.sets.filter((s) => s.warmup).length ?? 0
+
+  const [weight, setWeight] = useState('')
+  const [reps, setReps] = useState('')
+  const [duration, setDuration] = useState('')
+  const [stopwatchStart, setStopwatchStart] = useState<number | null>(null)
+  const [planOpen, setPlanOpen] = useState(false)
+  const [warmupDismissed, setWarmupDismissed] = useState(false)
+
+  useEffect(() => {
+    if (!currentStep) return
+    setWeight(previousSet?.weight != null ? String(previousSet.weight) : String(currentStep.targetWeight ?? ''))
+    setReps(previousSet?.reps != null ? String(previousSet.reps) : String(currentStep.targetReps ?? ''))
+    setDuration(
+      previousSet?.durationSeconds != null
+        ? String(previousSet.durationSeconds)
+        : String(currentStep.targetDurationSeconds ?? ''),
+    )
+    setStopwatchStart(null)
+    setWarmupDismissed(false)
+    // Solo se re-ejecuta al avanzar de serie/ejercicio, no en cada cambio de `session`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStep?.order, currentStep?.setNumber])
+
+  if (!session) {
+    return (
+      <div className="flex flex-col items-center gap-3 py-16 text-center">
+        <p className="font-display text-2xl">No hay ningún entreno en curso</p>
+        <p className="max-w-xs text-sm text-ink-muted">
+          Empieza un entreno desde una rutina para registrar tus series aquí.
+        </p>
+        <Link
+          to="/rutinas"
+          className="mt-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink"
+        >
+          Ir a Rutinas
+        </Link>
+      </div>
+    )
+  }
+
+  const exercise = currentStep ? exercisesById.get(currentStep.exerciseId) : undefined
+  const elapsedMinutes = Math.floor((now - session.startTime) / 60000)
+  const allDone = !currentStep
+
+  // Calentamiento y progresión (Fase 11, MEJORAS.md): solo antes de la primera serie efectiva
+  // de cada ejercicio, y solo si el usuario no las ha desactivado en Ajustes.
+  const isFirstSetOfExercise = currentStep?.setNumber === 1
+  const showAssistance = isFirstSetOfExercise && exercise?.kind === 'reps' && !warmupDismissed
+
+  const workWeight = weight === '' ? undefined : Number(weight)
+  const warmupSuggestions =
+    showAssistance && settings.warmupEnabled && workWeight != null && workWeight > 0
+      ? computeWarmupSets(workWeight, reps === '' ? (currentStep?.targetReps ?? 8) : Number(reps), settings.warmupSets ?? 3)
+      : []
+
+  const progressionSuggestion =
+    showAssistance && settings.progressionEnabled && currentStep?.targetReps != null && finishedSessions
+      ? suggestProgression(
+          finishedSessions,
+          currentStep.exerciseId,
+          currentStep.targetReps,
+          settings.progressionIncrementKg ?? 2.5,
+        )
+      : null
+
+  async function handleCompleteSet() {
+    if (!currentStep) return
+    await completeSet({
+      weight: exercise?.kind === 'reps' && weight !== '' ? Number(weight) : undefined,
+      reps: exercise?.kind === 'reps' && reps !== '' ? Number(reps) : undefined,
+      durationSeconds: exercise?.kind === 'time' && duration !== '' ? Number(duration) : undefined,
+    })
+  }
+
+  async function handleFinish() {
+    if (!session) return
+    const remaining = plan.length - completedCount
+    if (
+      remaining > 0 &&
+      !window.confirm(`Quedan ${remaining} series sin registrar. ¿Finalizar el entreno igualmente?`)
+    ) {
+      return
+    }
+    const finishedSessionId = session.id
+    await finishWorkout()
+    navigate(`/resumen/${finishedSessionId}`)
+  }
+
+  return (
+    <div className="flex flex-col gap-5 py-6">
+      {celebration && (
+        <button
+          type="button"
+          onClick={dismissCelebration}
+          className="animate-pr-pop fixed left-[max(1rem,env(safe-area-inset-left))] right-[max(1rem,env(safe-area-inset-right))] top-[max(1rem,env(safe-area-inset-top))] z-50 flex items-center gap-3 rounded-2xl border border-accent bg-surface p-4 text-left shadow-2xl"
+        >
+          <IconTrophy className="size-8 shrink-0 text-accent" />
+          <div>
+            <p className="font-display text-2xl text-accent">¡Nuevo PR!</p>
+            <p className="text-sm text-ink-muted">{exercisesById.get(celebration.exerciseId)?.name}</p>
+          </div>
+        </button>
+      )}
+
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="font-display text-2xl">{session.routineName}</p>
+          <p className="text-sm text-ink-muted tabular-nums">{elapsedMinutes} min</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPlanOpen(true)}
+            aria-label="Plan del entreno"
+            className="rounded-full border border-border p-2 text-ink-muted transition-colors hover:text-ink"
+          >
+            <IconList className="size-5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleFinish}
+            className="rounded-full border border-border px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+          >
+            Finalizar
+          </button>
+        </div>
+      </div>
+
+      <WorkoutPlanSheet open={planOpen} onClose={() => setPlanOpen(false)} />
+
+      {allDone ? (
+        <div className="flex flex-col items-center gap-4 rounded-3xl border border-accent bg-surface p-8 text-center">
+          <p className="font-display text-3xl">¡Entreno completado!</p>
+          <p className="text-sm text-ink-muted">Has registrado todas las series de la rutina.</p>
+          <button
+            type="button"
+            onClick={handleFinish}
+            className="w-full rounded-2xl bg-accent py-3 text-base font-semibold text-accent-ink transition-transform active:scale-[0.98]"
+          >
+            Finalizar entreno
+          </button>
+        </div>
+      ) : isResting ? (
+        <div className="flex flex-col items-center gap-5 rounded-3xl border border-border bg-surface p-8 text-center">
+          <p className="text-sm font-medium text-ink-muted">Descanso</p>
+          <p className="font-display text-8xl tabular-nums text-accent">{restRemaining}</p>
+          <p className="text-sm text-ink-muted">Siguiente: {exercise?.name}</p>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => adjustRest(-15)}
+              aria-label="Quitar 15 segundos"
+              className="rounded-full border border-border px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-surface-2"
+            >
+              −15 s
+            </button>
+            <button
+              type="button"
+              onClick={() => adjustRest(15)}
+              aria-label="Añadir 15 segundos"
+              className="rounded-full border border-border px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-surface-2"
+            >
+              +15 s
+            </button>
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-2">
+            {REST_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setRestPreset(preset)}
+                className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                  rest?.totalSeconds === preset
+                    ? 'border-accent bg-accent text-accent-ink'
+                    : 'border-border text-ink-muted'
+                }`}
+              >
+                {preset}s
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={skipRest}
+            className="rounded-2xl border border-border px-6 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-surface-2"
+          >
+            Saltar descanso
+          </button>
+        </div>
+      ) : (
+        <>
+          {(warmupSuggestions.length > 0 || progressionSuggestion) && (
+            <div className="flex flex-col gap-3 rounded-3xl border border-border bg-surface p-4">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Antes de empezar</p>
+                <button
+                  type="button"
+                  onClick={() => setWarmupDismissed(true)}
+                  className="text-xs font-medium text-ink-muted underline decoration-dotted underline-offset-4 hover:text-ink"
+                >
+                  Ocultar
+                </button>
+              </div>
+
+              {progressionSuggestion && (
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-accent/40 bg-accent/10 p-3">
+                  <p className="text-sm">
+                    La última vez lo bordaste. Prueba{' '}
+                    <span className="font-semibold text-accent">{progressionSuggestion.suggestedWeight} kg</span>{' '}
+                    (+{progressionSuggestion.incrementKg} kg).
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setWeight(String(progressionSuggestion.suggestedWeight))}
+                    className="shrink-0 rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink"
+                  >
+                    Usar
+                  </button>
+                </div>
+              )}
+
+              {warmupSuggestions.length > 0 && (
+                <div>
+                  <p className="text-sm font-medium text-ink-muted">Calentamiento sugerido</p>
+                  <ul className="mt-1.5 flex flex-col gap-1.5">
+                    {warmupSuggestions.map((suggestion, index) => {
+                      const done = index < warmupLoggedCount
+                      return (
+                        <li key={index} className="flex items-center justify-between text-sm">
+                          <span className={done ? 'text-ink-muted line-through' : ''}>
+                            {suggestion.weight} kg × {suggestion.reps}
+                          </span>
+                          {!done && (
+                            <button
+                              type="button"
+                              onClick={() => completeWarmupSet(suggestion.weight, suggestion.reps, index)}
+                              className="rounded-full border border-border px-2.5 py-1 text-xs font-medium text-ink-muted transition-colors hover:text-ink"
+                            >
+                              Registrar
+                            </button>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-4 rounded-3xl border border-border bg-surface p-6">
+          <div>
+            {currentStep && currentStep.roundSize > 1 && (
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-accent">Superserie</p>
+            )}
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="font-display text-3xl">{exercise?.name ?? 'Ejercicio'}</p>
+              <button
+                type="button"
+                onClick={() => setPlanOpen(true)}
+                className="shrink-0 text-xs font-medium text-ink-muted underline decoration-dotted underline-offset-4 hover:text-ink"
+              >
+                Sustituir / omitir
+              </button>
+            </div>
+            <p className="text-sm text-ink-muted">
+              Serie {currentStep?.setNumber} de {currentStep?.targetSets}
+            </p>
+          </div>
+
+          {exercise?.kind === 'reps' ? (
+            <div className="grid grid-cols-2 gap-3">
+              <NumberField
+                key="weight"
+                label="Peso"
+                suffix="kg"
+                value={weight === '' ? undefined : Number(weight)}
+                onChange={(v) => setWeight(v == null ? '' : String(v))}
+                stepOptions={[1.25, 2.5, 5]}
+                allowDecimal
+              />
+              <NumberField
+                key="reps"
+                label="Reps"
+                value={reps === '' ? undefined : Number(reps)}
+                onChange={(v) => setReps(v == null ? '' : String(v))}
+                stepOptions={[1]}
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <NumberField
+                key="duration"
+                label="Duración"
+                suffix="s"
+                value={duration === '' ? undefined : Number(duration)}
+                onChange={(v) => setDuration(v == null ? '' : String(v))}
+                stepOptions={[5]}
+              />
+              <div className="flex items-center justify-center gap-3">
+                {stopwatchStart === null ? (
+                  <button
+                    type="button"
+                    onClick={() => setStopwatchStart(Date.now())}
+                    className="rounded-full border border-border px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-surface-2"
+                  >
+                    Iniciar cronómetro
+                  </button>
+                ) : (
+                  <>
+                    <p className="font-display text-4xl tabular-nums">
+                      {Math.floor((now - stopwatchStart) / 1000)}s
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDuration(String(Math.floor((now - stopwatchStart) / 1000)))
+                        setStopwatchStart(null)
+                      }}
+                      className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink"
+                    >
+                      Detener
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleCompleteSet}
+            className="w-full rounded-2xl bg-accent py-4 text-lg font-semibold text-accent-ink transition-transform active:scale-[0.98]"
+          >
+            Completar serie
+          </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

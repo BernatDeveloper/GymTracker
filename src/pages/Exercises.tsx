@@ -1,0 +1,151 @@
+import { useState } from 'react'
+import { useExercises } from '../hooks/useExercises'
+import { EXERCISE_KIND_LABELS, MUSCLE_GROUPS, MUSCLE_GROUP_LABELS } from '../lib/exerciseLabels'
+import { Sheet } from '../components/Sheet'
+import { ExerciseForm } from '../components/ExerciseForm'
+import { FilterChip } from '../components/FilterChip'
+import { archiveExercise, findRoutinesUsingExercise, restoreExercise } from '../db/db'
+import type { Exercise, MuscleGroup } from '../types/exercise'
+
+export function Exercises() {
+  const [search, setSearch] = useState('')
+  const [muscleGroup, setMuscleGroup] = useState<MuscleGroup | 'todos'>('todos')
+  const [showArchived, setShowArchived] = useState(false)
+  const [formTarget, setFormTarget] = useState<'create' | Exercise | null>(null)
+  const exercises = useExercises({ search, muscleGroup, includeArchived: true })
+  const visible = exercises?.filter((exercise) => exercise.isArchived === showArchived)
+
+  async function handleArchive(exercise: Exercise) {
+    const routines = await findRoutinesUsingExercise(exercise.id)
+    if (routines.length > 0) {
+      const names = routines.map((r) => r.name).join(', ')
+      const confirmed = window.confirm(
+        `"${exercise.name}" se usa en ${routines.length} rutina${routines.length === 1 ? '' : 's'} (${names}). ` +
+          'Si continúas, se archivará y se quitará de esas rutinas. ¿Continuar?',
+      )
+      if (!confirmed) return
+      await archiveExercise(exercise.id, true)
+    } else {
+      if (!window.confirm(`¿Archivar "${exercise.name}"? Dejará de aparecer al crear rutinas nuevas.`)) return
+      await archiveExercise(exercise.id, false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4 py-6">
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-display text-3xl">Ejercicios</p>
+        <button
+          type="button"
+          onClick={() => setFormTarget('create')}
+          className="shrink-0 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition-transform active:scale-95"
+        >
+          + Crear
+        </button>
+      </div>
+
+      <input
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        type="search"
+        placeholder="Buscar ejercicio…"
+        aria-label="Buscar ejercicio"
+        className="rounded-xl border border-border bg-surface px-3 py-2.5 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
+      />
+
+      <div
+        role="tablist"
+        aria-label="Filtrar por grupo muscular"
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
+      >
+        <FilterChip active={muscleGroup === 'todos'} onClick={() => setMuscleGroup('todos')}>
+          Todos
+        </FilterChip>
+        {MUSCLE_GROUPS.map((group) => (
+          <FilterChip
+            key={group.value}
+            active={muscleGroup === group.value}
+            onClick={() => setMuscleGroup(group.value)}
+          >
+            {group.label}
+          </FilterChip>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setShowArchived((prev) => !prev)}
+        className="self-start text-sm font-medium text-ink-muted underline decoration-dotted underline-offset-4 hover:text-ink"
+      >
+        {showArchived ? '← Ver catálogo activo' : 'Ver archivados'}
+      </button>
+
+      <ul className="flex flex-col gap-2">
+        {visible?.length === 0 && (
+          <p className="py-10 text-center text-sm text-ink-muted">
+            {showArchived ? 'No tienes ejercicios archivados.' : 'No hay ejercicios que coincidan con tu búsqueda.'}
+          </p>
+        )}
+        {visible?.map((exercise) => (
+          <li key={exercise.id} className="rounded-2xl border border-border bg-surface p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="font-medium">{exercise.name}</p>
+                <p className="text-sm text-ink-muted">
+                  {MUSCLE_GROUP_LABELS[exercise.muscleGroup]}
+                  {exercise.isCustom && ' · Personalizado'}
+                  {exercise.isArchived && ' · Archivado'}
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full bg-surface-2 px-3 py-1 text-xs font-medium text-ink-muted">
+                {EXERCISE_KIND_LABELS[exercise.kind]}
+              </span>
+            </div>
+
+            <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
+              {exercise.isArchived ? (
+                <button
+                  type="button"
+                  onClick={() => restoreExercise(exercise.id)}
+                  className="rounded-full border border-border px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+                >
+                  Restaurar
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setFormTarget(exercise)}
+                    className="rounded-full border border-border px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+                  >
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleArchive(exercise)}
+                    className="ml-auto rounded-full border border-border px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+                  >
+                    Archivar
+                  </button>
+                </>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <Sheet
+        open={formTarget !== null}
+        onClose={() => setFormTarget(null)}
+        title={formTarget === 'create' ? 'Nuevo ejercicio' : 'Editar ejercicio'}
+      >
+        {formTarget && (
+          <ExerciseForm
+            exercise={formTarget === 'create' ? undefined : formTarget}
+            onSaved={() => setFormTarget(null)}
+          />
+        )}
+      </Sheet>
+    </div>
+  )
+}

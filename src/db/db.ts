@@ -1,0 +1,566 @@
+import Dexie, { type Table } from 'dexie'
+import type { Settings } from '../types/settings'
+import type { Exercise, ExerciseKind, MuscleGroup } from '../types/exercise'
+import type { Routine, RoutineExercise } from '../types/routine'
+import type { SessionExercise, SetLog, WorkoutSession } from '../types/session'
+import type { PersonalRecord } from '../types/record'
+import { BACKUP_VERSION, type Backup } from '../types/backup'
+import { SEED_EXERCISES } from '../seed/exercises'
+import { computeBestForExercise, mergeSetIntoBest, recordImproved } from '../lib/personalRecords'
+import {
+  getBackupSchemaVersion,
+  isBackupSchemaSupported,
+  isValidBackup,
+  normalizeBackupForCurrentSchema,
+} from '../lib/backup'
+import { sanitizeSupersets } from '../lib/supersets'
+
+export type SettingsRow = Settings & { id: number }
+
+/** Fila única: preferencias de la app viven en un solo registro. */
+export const SETTINGS_ID = 1
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: 'system',
+  weightUnit: 'kg',
+  warmupEnabled: true,
+  warmupSets: 3,
+  progressionEnabled: true,
+  progressionIncrementKg: 2.5,
+  weeklyGoal: 3,
+  notifyRestEnd: true,
+  reminderEnabled: false,
+  reminderDays: [1, 3, 5],
+  reminderTime: '18:00',
+  streakNudgeEnabled: true,
+  backupReminderDays: 14,
+}
+
+/**
+ * CHANGELOG de versiones Dexie — cada entrada es un `db.version(n).stores({...})` en el
+ * constructor de abajo. Regla de oro: **nunca se modifica una versión ya publicada**; para
+ * cambiar el esquema (nuevos campos, tablas, índices) se añade una versión nueva.
+ *
+ * Si la versión nueva solo añade tablas/índices, Dexie no toca los datos existentes y no hace
+ * falta `.upgrade()`. Si cambia la FORMA de filas ya existentes (nuevo campo con valor por
+ * defecto, renombrado, restructuración), hay que encadenar `.upgrade(tx => ...)` para
+ * transformar esas filas — si no, los usuarios que ya tenían datos se quedan con `undefined`
+ * donde el resto del código espera un valor.
+ *
+ * v1 — `settings`: preferencias (tema, unidad de peso).
+ * v2 — `exercises`: catálogo de ejercicios (seed + personalizados).
+ * v3 — `routines`: rutinas con sus ejercicios y superseries.
+ * v4 — `sessions`: entrenos ejecutados, con guardado incremental de series.
+ * v5 — `records`: récords personales cacheados por ejercicio.
+ * v6 — `exercises` gana `isArchived` (borrado lógico, MEJORAS.md Fase 9.1). `.upgrade()`
+ *      rellena `isArchived: false` en los ejercicios ya existentes: sin esto, cualquiera que
+ *      ya tuviera el catálogo se quedaría con `isArchived: undefined`, y los filtros que
+ *      esperan un booleano (`!exercise.isArchived`) se comportan bien con `undefined` en JS,
+ *      pero lo dejamos explícito para que el dato en disco coincida siempre con el tipo.
+ *
+ * Sin versión nueva — `sessions.exercises[]` gana campos opcionales (`targetSets`, `restSeconds`,
+ * `supersetGroup`, `skipped`...) para el control del entreno en vivo (MEJORAS.md Fase 10). No
+ * hace falta `.upgrade()` ni tocar `.stores()`: son campos puramente aditivos y opcionales, no
+ * se indexan, y el código los trata como "sesión antigua, sin snapshot propio" cuando faltan
+ * (recae en el plan de la rutina). Esto es lo contrario del caso de `isArchived` de arriba:
+ * ahí el campo era booleano y requerido en el tipo, así que un `undefined` en disco habría sido
+ * ambiguo con "no lo sé" vs "no está archivado"; aquí `undefined` tiene un significado propio
+ * y válido ("esta sesión es de antes de la Fase 10"), así que no hace falta backfill.
+ *
+ * Sin versión nueva — `settings` gana los ajustes de asistencia inteligente (`warmupEnabled`,
+ * `warmupSets`, `progressionEnabled`, `progressionIncrementKg`, MEJORAS.md Fase 11) y
+ * `sessions.exercises[].sets[]` gana `warmup?: boolean`. Mismo razonamiento que el bloque de
+ * arriba: campos opcionales y sin índice; `useSettings()` rellena los que falten con
+ * `DEFAULT_SETTINGS` al leer, así que no hace falta `.upgrade()`.
+ *
+ * Sin versión nueva — `settings` gana `weeklyGoal` y `sessions` gana `prExerciseIds` (cierre de
+ * sesión y motivación, MEJORAS.md Fase 12). Mismo razonamiento: opcionales, sin índice, con
+ * valor por defecto en `DEFAULT_SETTINGS`/tratados como "sin PRs registrados" si faltan.
+ *
+ * Sin versión nueva — `settings` gana los ajustes de notificaciones (`notifyRestEnd`,
+ * `reminderEnabled`, `reminderDays`, `reminderTime`, `streakNudgeEnabled`, MEJORAS.md Fase 13).
+ * Mismo razonamiento: opcionales, sin índice, con valor por defecto en `DEFAULT_SETTINGS`. El
+ * permiso del navegador (`Notification.permission`) vive fuera de Dexie por completo.
+ *
+ * Sin versión nueva — `settings` gana `lastBackupAt` y `backupReminderDays` (persistencia y
+ * backup, PERSISTENCIA.md Fase 14). Mismo razonamiento de siempre: opcionales, sin índice, con
+ * valor por defecto en `DEFAULT_SETTINGS` (salvo `lastBackupAt`, cuyo `undefined` significa
+ * legítimamente "todavía no se ha hecho ninguna copia").
+ */
+class GymTrackerDB extends Dexie {
+  settings!: Table<SettingsRow, number>
+  exercises!: Table<Exercise, string>
+  routines!: Table<Routine, string>
+  sessions!: Table<WorkoutSession, string>
+  records!: Table<PersonalRecord, string>
+
+  constructor() {
+    super('gymtracker')
+    this.version(1).stores({
+      settings: 'id',
+    })
+    this.version(2).stores({
+      exercises: 'id, name, muscleGroup, kind, isCustom',
+    })
+    this.version(3).stores({
+      routines: 'id, updatedAt',
+    })
+    this.version(4).stores({
+      sessions: 'id, routineId, date, endTime',
+    })
+    this.version(5).stores({
+      records: 'exerciseId, achievedAt',
+    })
+    this.version(6)
+      .stores({
+        exercises: 'id, name, muscleGroup, kind, isCustom, isArchived',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('exercises')
+          .toCollection()
+          .modify((exercise: Exercise) => {
+            exercise.isArchived = false
+          })
+      })
+
+    // Se dispara una única vez, cuando la base de datos se crea por primera vez
+    // (a diferencia de comprobar `count() === 0` desde React, esto no tiene condición
+    // de carrera con StrictMode montando el efecto dos veces).
+    this.on('populate', async () => {
+      await this.exercises.bulkAdd(SEED_EXERCISES)
+    })
+  }
+}
+
+export const db = new GymTrackerDB()
+
+/** Actualiza las preferencias; crea la fila con los valores por defecto si aún no existía. */
+export async function updateSettings(partial: Partial<Settings>) {
+  const updatedCount = await db.settings.update(SETTINGS_ID, partial)
+  if (updatedCount === 0) {
+    await db.settings.put({ id: SETTINGS_ID, ...DEFAULT_SETTINGS, ...partial })
+  }
+}
+
+interface ExerciseInput {
+  name: string
+  muscleGroup: MuscleGroup
+  kind: ExerciseKind
+  notes?: string
+}
+
+export async function createExercise(input: ExerciseInput) {
+  const exercise: Exercise = { id: crypto.randomUUID(), isCustom: true, isArchived: false, ...input }
+  await db.exercises.add(exercise)
+  return exercise
+}
+
+/**
+ * Edita cualquier ejercicio (también los del catálogo seed). Editar uno del seed lo marca
+ * como personalizado: a partir de ahí es "tu" variante, no la de fábrica.
+ */
+export async function updateExercise(id: string, input: ExerciseInput) {
+  await db.exercises.update(id, { ...input, isCustom: true })
+}
+
+/** Rutinas (no archivadas de por sí) que incluyen este ejercicio en alguna de sus series. */
+export async function findRoutinesUsingExercise(exerciseId: string): Promise<Routine[]> {
+  const all = await db.routines.toArray()
+  return all.filter((routine) => routine.exercises.some((re) => re.exerciseId === exerciseId))
+}
+
+/**
+ * Borrado lógico: el ejercicio deja de ofrecerse al construir rutinas, pero las sesiones y PRs
+ * que ya lo referencian por `exerciseId` lo siguen mostrando sin problema. Si se pide, también
+ * lo quita de las rutinas que lo usaban (para que no queden huecos rotos al editarlas).
+ */
+export async function archiveExercise(exerciseId: string, removeFromRoutines: boolean) {
+  if (removeFromRoutines) {
+    const routines = await findRoutinesUsingExercise(exerciseId)
+    for (const routine of routines) {
+      const withoutExercise = routine.exercises
+        .filter((re) => re.exerciseId !== exerciseId)
+        .map((re, order) => ({ ...re, order }))
+      await db.routines.update(routine.id, {
+        exercises: sanitizeSupersets(withoutExercise),
+        updatedAt: Date.now(),
+      })
+    }
+  }
+  await db.exercises.update(exerciseId, { isArchived: true })
+}
+
+export async function restoreExercise(exerciseId: string) {
+  await db.exercises.update(exerciseId, { isArchived: false })
+}
+
+interface RoutineInput {
+  name: string
+  description?: string
+  exercises: RoutineExercise[]
+}
+
+export async function createRoutine(input: RoutineInput) {
+  const now = Date.now()
+  const routine: Routine = { id: crypto.randomUUID(), createdAt: now, updatedAt: now, ...input }
+  await db.routines.add(routine)
+  return routine
+}
+
+export async function updateRoutine(id: string, input: RoutineInput) {
+  await db.routines.update(id, { ...input, updatedAt: Date.now() })
+}
+
+export async function deleteRoutine(id: string) {
+  await db.routines.delete(id)
+}
+
+export async function duplicateRoutine(id: string) {
+  const original = await db.routines.get(id)
+  if (!original) return
+  const now = Date.now()
+  const copy: Routine = {
+    ...original,
+    id: crypto.randomUUID(),
+    name: `${original.name} (copia)`,
+    createdAt: now,
+    updatedAt: now,
+  }
+  await db.routines.add(copy)
+  return copy
+}
+
+export async function startWorkoutSession(routine: Routine) {
+  const now = Date.now()
+  const session: WorkoutSession = {
+    id: crypto.randomUUID(),
+    routineId: routine.id,
+    routineName: routine.name,
+    date: now,
+    startTime: now,
+    // Snapshot completo de los objetivos de la rutina en este momento: a partir de aquí la
+    // sesión vive su propio plan (Fase 10) y puede divergir de la rutina sin tocarla.
+    exercises: routine.exercises.map((re) => ({
+      exerciseId: re.exerciseId,
+      order: re.order,
+      targetSets: re.targetSets,
+      targetReps: re.targetReps,
+      targetDurationSeconds: re.targetDurationSeconds,
+      targetWeight: re.targetWeight,
+      restSeconds: re.restSeconds,
+      supersetGroup: re.supersetGroup,
+      skipped: false,
+      sets: [],
+    })),
+  }
+  await db.sessions.add(session)
+  return session
+}
+
+/** Añade una serie a la sesión en curso; guardado incremental, no se pierde nada a medias. */
+export async function logSet(sessionId: string, exerciseOrder: number, setLog: SetLog) {
+  await db.transaction('rw', db.sessions, async () => {
+    const session = await db.sessions.get(sessionId)
+    const exercise = session?.exercises.find((e) => e.order === exerciseOrder)
+    if (!session || !exercise) return
+    exercise.sets.push(setLog)
+    await db.sessions.put(session)
+  })
+}
+
+export async function finishWorkoutSession(sessionId: string) {
+  await db.sessions.update(sessionId, { endTime: Date.now() })
+}
+
+/** Registra en el SetLog el descanso real tomado tras esa serie (natural o saltado). */
+export async function recordRestSeconds(
+  sessionId: string,
+  exerciseOrder: number,
+  setNumber: number,
+  restSeconds: number,
+) {
+  await db.transaction('rw', db.sessions, async () => {
+    const session = await db.sessions.get(sessionId)
+    const exercise = session?.exercises.find((e) => e.order === exerciseOrder)
+    const setLog = exercise?.sets.find((s) => s.setNumber === setNumber)
+    if (!session || !setLog) return
+    setLog.restSeconds = restSeconds
+    await db.sessions.put(session)
+  })
+}
+
+// ---- Fase 10 (MEJORAS.md): control del entreno en vivo ----------------------------------
+
+/**
+ * Reordena un ejercicio de la sesión con el de al lado. Solo se permite si NINGUNO de los dos
+ * tiene ya series registradas: reordenar algo a medias descuadraría `completedCount` (que es
+ * simplemente la suma de series registradas) frente al plan aplanado.
+ */
+export async function moveSessionExercise(sessionId: string, order: number, direction: -1 | 1) {
+  await db.transaction('rw', db.sessions, async () => {
+    const session = await db.sessions.get(sessionId)
+    if (!session) return
+    const index = session.exercises.findIndex((e) => e.order === order)
+    const targetIndex = index + direction
+    if (index < 0 || targetIndex < 0 || targetIndex >= session.exercises.length) return
+    if (session.exercises[index].sets.length > 0 || session.exercises[targetIndex].sets.length > 0) return
+
+    const next = [...session.exercises]
+    ;[next[index], next[targetIndex]] = [next[targetIndex], next[index]]
+    session.exercises = sanitizeSupersets(next.map((e, i) => ({ ...e, order: i })))
+    await db.sessions.put(session)
+  })
+}
+
+/**
+ * Omite (o deshace omitir) un ejercicio de la sesión: deja de generar pasos del plan a partir
+ * de ahora, pero las series que ya tuviera registradas se quedan en el historial tal cual.
+ */
+export async function setSessionExerciseSkipped(sessionId: string, order: number, skipped: boolean) {
+  await db.transaction('rw', db.sessions, async () => {
+    const session = await db.sessions.get(sessionId)
+    const exercise = session?.exercises.find((e) => e.order === order)
+    if (!session || !exercise) return
+    exercise.skipped = skipped
+    await db.sessions.put(session)
+  })
+}
+
+/** Añade un ejercicio no previsto al final de la sesión en curso. */
+export async function addSessionExercise(sessionId: string, exercise: Exercise) {
+  await db.transaction('rw', db.sessions, async () => {
+    const session = await db.sessions.get(sessionId)
+    if (!session) return
+    const entry: SessionExercise = {
+      exerciseId: exercise.id,
+      order: session.exercises.length,
+      targetSets: 3,
+      targetReps: exercise.kind === 'reps' ? 10 : undefined,
+      targetDurationSeconds: exercise.kind === 'time' ? 30 : undefined,
+      restSeconds: 90,
+      skipped: false,
+      sets: [],
+    }
+    session.exercises.push(entry)
+    await db.sessions.put(session)
+  })
+}
+
+/**
+ * Sustituye el ejercicio de un hueco de la sesión por otro del catálogo, conservando el hueco.
+ * - Si aún no tiene series registradas, o se pide explícitamente `mode: 'carry'`: cambio en el
+ *   sitio — el hueco pasa a ser del ejercicio nuevo, con el mismo objetivo y las mismas series
+ *   ya hechas (si las había, "arrastradas" al nuevo).
+ * - Si ya tiene series y se pide `mode: 'fresh'` (o el tipo de ejercicio no coincide, así que
+ *   arrastrar no tendría sentido: las series viejas son peso×reps y el nuevo mide tiempo, o
+ *   viceversa): el hueco actual se congela tal cual (se marca omitido, con sus series intactas
+ *   como historial) y se inserta uno nuevo justo después, limpio, con el mismo objetivo de
+ *   series para el ejercicio nuevo.
+ */
+export async function substituteSessionExercise(
+  sessionId: string,
+  order: number,
+  newExerciseId: string,
+  mode: 'auto' | 'carry' | 'fresh' = 'auto',
+) {
+  await db.transaction('rw', db.sessions, db.exercises, async () => {
+    const session = await db.sessions.get(sessionId)
+    if (!session) return
+    const index = session.exercises.findIndex((e) => e.order === order)
+    if (index < 0) return
+    const current = session.exercises[index]
+
+    const [oldExercise, newExercise] = await Promise.all([
+      db.exercises.get(current.exerciseId),
+      db.exercises.get(newExerciseId),
+    ])
+    if (!newExercise) return
+
+    const sameKind = oldExercise?.kind === newExercise.kind
+    const hasLoggedSets = current.sets.length > 0
+    const effectiveMode: 'carry' | 'fresh' =
+      mode === 'auto' ? (hasLoggedSets && sameKind ? 'carry' : 'fresh') : hasLoggedSets && !sameKind ? 'fresh' : mode
+
+    if (!hasLoggedSets || effectiveMode === 'carry') {
+      current.exerciseId = newExerciseId
+      if (!sameKind) {
+        current.targetReps = newExercise.kind === 'reps' ? (current.targetReps ?? 10) : undefined
+        current.targetDurationSeconds =
+          newExercise.kind === 'time' ? (current.targetDurationSeconds ?? 30) : undefined
+      }
+    } else {
+      current.skipped = true
+      const freshEntry: SessionExercise = {
+        exerciseId: newExerciseId,
+        order: current.order + 1,
+        targetSets: current.targetSets ?? 3,
+        targetReps: newExercise.kind === 'reps' ? (current.targetReps ?? 10) : undefined,
+        targetDurationSeconds: newExercise.kind === 'time' ? (current.targetDurationSeconds ?? 30) : undefined,
+        targetWeight: current.targetWeight,
+        restSeconds: current.restSeconds ?? 90,
+        supersetGroup: current.supersetGroup,
+        skipped: false,
+        sets: [],
+      }
+      session.exercises.splice(index + 1, 0, freshEntry)
+    }
+
+    session.exercises = sanitizeSupersets(session.exercises.map((e, i) => ({ ...e, order: i })))
+    await db.sessions.put(session)
+  })
+}
+
+/**
+ * Detección en vivo: compara la serie recién completada contra el récord ya cacheado y,
+ * si lo mejora, actualiza el caché al momento (para que la siguiente serie de la misma
+ * sesión compare contra esta, no contra el estado de antes de empezar a entrenar).
+ * Devuelve si ha batido algún récord.
+ */
+export async function applySetToRecords(exerciseId: string, set: SetLog, kind: ExerciseKind): Promise<boolean> {
+  const existing = await db.records.get(exerciseId)
+  const candidate = mergeSetIntoBest(existing ?? {}, set, kind)
+  if (!recordImproved(existing, candidate)) return false
+  await db.records.put({ exerciseId, ...candidate, achievedAt: Date.now() })
+  return true
+}
+
+/**
+ * Anota que este ejercicio ha batido un récord DURANTE esta sesión (Fase 12.1, MEJORAS.md:
+ * "PRs conseguidos hoy" en el resumen). Se llama justo cuando `applySetToRecords` detecta la
+ * mejora en vivo — no se puede deducir después comparando contra el caché de `records`, porque
+ * `applySetToRecords` ya lo deja actualizado al momento; recalcularlo al finalizar siempre
+ * encontraría "sin cambios" aunque el PR se haya batido de verdad.
+ */
+export async function addSessionPr(sessionId: string, exerciseId: string) {
+  await db.transaction('rw', db.sessions, async () => {
+    const session = await db.sessions.get(sessionId)
+    if (!session) return
+    const existing = session.prExerciseIds ?? []
+    if (existing.includes(exerciseId)) return
+    session.prExerciseIds = [...existing, exerciseId]
+    await db.sessions.put(session)
+  })
+}
+
+/**
+ * Recalcula y cachea los récords de TODOS los ejercicios tocados en esta sesión, a partir de
+ * TODO el historial de entrenos terminados (no solo esta sesión). Se llama al finalizar cada
+ * entreno: es la red de seguridad autoconsistente (Fase 8.1) que corrige cualquier deriva,
+ * más que el mecanismo de detección de "PRs de hoy" (eso lo hace `addSessionPr`, en vivo).
+ */
+export async function recalculateRecordsForSession(sessionId: string): Promise<string[]> {
+  const session = await db.sessions.get(sessionId)
+  if (!session) return []
+
+  const touchedExerciseIds = new Set(
+    session.exercises.filter((e) => e.sets.some((s) => s.completed)).map((e) => e.exerciseId),
+  )
+  if (touchedExerciseIds.size === 0) return []
+
+  const finishedSessions = await db.sessions.filter((s) => s.endTime !== undefined).toArray()
+  const improved: string[] = []
+
+  for (const exerciseId of touchedExerciseIds) {
+    const exercise = await db.exercises.get(exerciseId)
+    if (!exercise) continue
+
+    const best = computeBestForExercise(finishedSessions, exerciseId, exercise.kind)
+    const existing = await db.records.get(exerciseId)
+    if (!recordImproved(existing, best)) continue
+
+    await db.records.put({ exerciseId, ...best, achievedAt: Date.now() })
+    improved.push(exerciseId)
+  }
+
+  return improved
+}
+
+export async function exportBackup(): Promise<Backup> {
+  const [exercises, routines, sessions, records, settings] = await Promise.all([
+    db.exercises.toArray(),
+    db.routines.toArray(),
+    db.sessions.toArray(),
+    db.records.toArray(),
+    db.settings.toArray(),
+  ])
+  return {
+    version: BACKUP_VERSION,
+    schemaVersion: db.verno,
+    appVersion: __APP_VERSION__,
+    exportedAt: Date.now(),
+    exercises,
+    routines,
+    sessions,
+    records,
+    settings,
+  }
+}
+
+/** Registra que se acaba de completar una copia de seguridad, para el recordatorio (Fase 14.5). */
+export async function markBackupCompleted() {
+  await updateSettings({ lastBackupAt: Date.now() })
+}
+
+function validateBackupForImport(data: unknown): Backup {
+  if (!isValidBackup(data)) {
+    throw new Error('El archivo no tiene el formato de un backup de GymTracker.')
+  }
+  if (!isBackupSchemaSupported(data, db.verno)) {
+    throw new Error(
+      `Este backup se exportó desde una versión más nueva de la app (esquema v${getBackupSchemaVersion(data)}, ` +
+        `esta tiene v${db.verno}). Actualiza GymTracker antes de importarlo.`,
+    )
+  }
+  return normalizeBackupForCurrentSchema(data)
+}
+
+/**
+ * Reemplaza TODOS los datos locales por los del backup (modo por defecto, el seguro: vacía
+ * antes de restaurar). Atómico: si algo falla a mitad, la transacción entera se deshace y la
+ * base no queda a medio importar.
+ */
+export async function importBackupReplace(data: unknown): Promise<void> {
+  const backup = validateBackupForImport(data)
+
+  await db.transaction('rw', db.exercises, db.routines, db.sessions, db.records, db.settings, async () => {
+    await Promise.all([
+      db.exercises.clear(),
+      db.routines.clear(),
+      db.sessions.clear(),
+      db.records.clear(),
+      db.settings.clear(),
+    ])
+    await Promise.all([
+      db.exercises.bulkAdd(backup.exercises),
+      db.routines.bulkAdd(backup.routines),
+      db.sessions.bulkAdd(backup.sessions),
+      db.records.bulkAdd(backup.records),
+      db.settings.bulkAdd(backup.settings),
+    ])
+  })
+}
+
+/** Añade a `table` las filas de `incoming` cuyo `idField` no exista ya (no duplica lo existente). */
+async function addMissingById<T>(table: Table<T, string>, incoming: T[], idField: keyof T) {
+  const existingIds = new Set(await table.toCollection().primaryKeys())
+  const toAdd = incoming.filter((row) => !existingIds.has(row[idField] as unknown as string))
+  if (toAdd.length > 0) await table.bulkAdd(toAdd)
+}
+
+/**
+ * Combina el backup con los datos actuales: añade lo que falte por id, sin duplicar ni tocar lo
+ * que ya había. Los ajustes (`settings`) se dejan fuera a propósito — son preferencias de este
+ * dispositivo, no algo que tenga sentido "combinar" con las de otro. Atómico, igual que el modo
+ * de reemplazo.
+ */
+export async function importBackupMerge(data: unknown): Promise<void> {
+  const backup = validateBackupForImport(data)
+
+  await db.transaction('rw', db.exercises, db.routines, db.sessions, db.records, async () => {
+    await addMissingById(db.exercises, backup.exercises, 'id')
+    await addMissingById(db.routines, backup.routines, 'id')
+    await addMissingById(db.sessions, backup.sessions, 'id')
+    await addMissingById(db.records, backup.records, 'exerciseId')
+  })
+}
