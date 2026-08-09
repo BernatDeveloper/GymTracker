@@ -30,10 +30,10 @@ export function ExerciseDetail() {
         <p className="font-display text-2xl">Ejercicio no encontrado</p>
         <button
           type="button"
-          onClick={() => navigate('/ejercicios')}
+          onClick={() => navigate(-1)}
           className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink"
         >
-          Volver a Ejercicios
+          Volver
         </button>
       </div>
     )
@@ -54,8 +54,8 @@ export function ExerciseDetail() {
       <div className="flex items-center gap-3">
         <button
           type="button"
-          onClick={() => navigate('/ejercicios')}
-          aria-label="Volver a Ejercicios"
+          onClick={() => navigate(-1)}
+          aria-label="Volver"
           className="rounded-full p-2 text-ink-muted transition-colors hover:text-ink"
         >
           <IconArrowLeft className="size-5" />
