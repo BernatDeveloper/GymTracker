@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useActiveWorkout } from '../hooks/useActiveWorkout'
 import { useSessions } from '../hooks/useSessions'
 import { useRecords } from '../hooks/useRecords'
+import { useRoutines } from '../hooks/useRoutines'
 import { useSettings } from '../hooks/useSettings'
 import { computeWeeklyStreak, countSessionsThisWeek } from '../lib/streaks'
 import { computeAchievements, findLatestAchievement } from '../lib/achievements'
@@ -13,6 +14,7 @@ export function Home() {
   const { session } = useActiveWorkout()
   const sessions = useSessions()
   const records = useRecords()
+  const routines = useRoutines()
   const settings = useSettings()
   const weeklyGoal = settings.weeklyGoal ?? 3
 
@@ -39,6 +41,17 @@ export function Home() {
             className="mt-4 block w-full rounded-2xl bg-accent py-3 text-center text-base font-semibold text-accent-ink transition-transform active:scale-[0.98]"
           >
             Continuar entreno
+          </Link>
+        </section>
+      ) : routines && routines.length > 0 ? (
+        <section className="rounded-3xl border border-border bg-surface p-6">
+          <p className="text-sm font-medium text-ink-muted">Próximo entreno</p>
+          <p className="mt-1 font-display text-5xl tracking-wide">Elige una rutina</p>
+          <Link
+            to="/rutinas"
+            className="mt-4 block w-full rounded-2xl bg-accent py-3 text-center text-base font-semibold text-accent-ink transition-transform active:scale-[0.98]"
+          >
+            Ver rutinas
           </Link>
         </section>
       ) : (

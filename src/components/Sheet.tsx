@@ -23,7 +23,9 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center">
+    // z-[60]: por encima del aviso de actualización/offline de UpdatePrompt (z-50, montado
+    // después del router en App.tsx), para que una hoja abierta nunca quede bloqueada por él.
+    <div className="fixed inset-0 z-[60] flex items-end justify-center">
       <button
         type="button"
         aria-label="Cerrar"

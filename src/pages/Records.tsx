@@ -4,10 +4,12 @@ import { useRecords } from '../hooks/useRecords'
 import { useExercises } from '../hooks/useExercises'
 import { formatDate } from '../lib/format'
 import { IconTrophy } from '../components/icons'
+import { FilterChip } from '../components/FilterChip'
 import type { Exercise } from '../types/exercise'
 import type { PersonalRecord } from '../types/record'
 
 type SortMode = 'recent' | 'name'
+const ALL_EXERCISES = 'todos'
 
 export function Records() {
   const records = useRecords()
@@ -17,18 +19,25 @@ export function Records() {
     [allExercises],
   )
   const [sortMode, setSortMode] = useState<SortMode>('recent')
+  const [exerciseFilter, setExerciseFilter] = useState<string>(ALL_EXERCISES)
 
-  const rows = useMemo(() => {
+  const allRows = useMemo(() => {
     const withExercise = (records ?? [])
       .map((record) => ({ record, exercise: exercisesById.get(record.exerciseId) }))
       .filter((row): row is { record: PersonalRecord; exercise: Exercise } => row.exercise != null)
+    return withExercise.sort((a, b) => a.exercise.name.localeCompare(b.exercise.name, 'es'))
+  }, [records, exercisesById])
 
-    return [...withExercise].sort((a, b) =>
+  const rows = useMemo(() => {
+    const filtered =
+      exerciseFilter === ALL_EXERCISES ? allRows : allRows.filter((row) => row.exercise.id === exerciseFilter)
+
+    return [...filtered].sort((a, b) =>
       sortMode === 'recent'
         ? b.record.achievedAt - a.record.achievedAt
         : a.exercise.name.localeCompare(b.exercise.name, 'es'),
     )
-  }, [records, exercisesById, sortMode])
+  }, [allRows, exerciseFilter, sortMode])
 
   return (
     <div className="flex flex-col gap-4 py-6">
@@ -55,10 +64,31 @@ export function Records() {
         </button>
       </div>
 
-      {rows.length === 0 && (
+      {allRows.length > 1 && (
+        <div role="tablist" aria-label="Filtrar por ejercicio" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
+          <FilterChip active={exerciseFilter === ALL_EXERCISES} onClick={() => setExerciseFilter(ALL_EXERCISES)}>
+            Todos
+          </FilterChip>
+          {allRows.map(({ exercise }) => (
+            <FilterChip
+              key={exercise.id}
+              active={exerciseFilter === exercise.id}
+              onClick={() => setExerciseFilter(exercise.id)}
+            >
+              {exercise.name}
+            </FilterChip>
+          ))}
+        </div>
+      )}
+
+      {allRows.length === 0 && (
         <p className="py-16 text-center text-sm text-ink-muted">
           Todavía no tienes récords. Completa un entreno para empezar a registrarlos.
         </p>
+      )}
+
+      {allRows.length > 0 && rows.length === 0 && (
+        <p className="py-16 text-center text-sm text-ink-muted">Sin récords para este ejercicio.</p>
       )}
 
       <ul className="flex flex-col gap-3">
