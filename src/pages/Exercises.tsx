@@ -4,6 +4,7 @@ import { EXERCISE_KIND_LABELS, MUSCLE_GROUPS, MUSCLE_GROUP_LABELS } from '../lib
 import { Sheet } from '../components/Sheet'
 import { ExerciseForm } from '../components/ExerciseForm'
 import { FilterChip } from '../components/FilterChip'
+import { useConfirm } from '../hooks/useConfirm'
 import { archiveExercise, findRoutinesUsingExercise, restoreExercise } from '../db/db'
 import type { Exercise, MuscleGroup } from '../types/exercise'
 
@@ -14,19 +15,28 @@ export function Exercises() {
   const [formTarget, setFormTarget] = useState<'create' | Exercise | null>(null)
   const exercises = useExercises({ search, muscleGroup, includeArchived: true })
   const visible = exercises?.filter((exercise) => exercise.isArchived === showArchived)
+  const confirm = useConfirm()
 
   async function handleArchive(exercise: Exercise) {
     const routines = await findRoutinesUsingExercise(exercise.id)
     if (routines.length > 0) {
       const names = routines.map((r) => r.name).join(', ')
-      const confirmed = window.confirm(
-        `"${exercise.name}" se usa en ${routines.length} rutina${routines.length === 1 ? '' : 's'} (${names}). ` +
+      const confirmed = await confirm({
+        title: 'Archivar ejercicio',
+        message:
+          `"${exercise.name}" se usa en ${routines.length} rutina${routines.length === 1 ? '' : 's'} (${names}). ` +
           'Si continúas, se archivará y se quitará de esas rutinas. ¿Continuar?',
-      )
+        confirmText: 'Archivar',
+      })
       if (!confirmed) return
       await archiveExercise(exercise.id, true)
     } else {
-      if (!window.confirm(`¿Archivar "${exercise.name}"? Dejará de aparecer al crear rutinas nuevas.`)) return
+      const confirmed = await confirm({
+        title: 'Archivar ejercicio',
+        message: `¿Archivar "${exercise.name}"? Dejará de aparecer al crear rutinas nuevas.`,
+        confirmText: 'Archivar',
+      })
+      if (!confirmed) return
       await archiveExercise(exercise.id, false)
     }
   }

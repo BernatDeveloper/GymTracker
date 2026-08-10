@@ -6,6 +6,7 @@ import { useRestTimer } from '../hooks/useRestTimer'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { useSettings } from '../hooks/useSettings'
 import { useSessions } from '../hooks/useSessions'
+import { useConfirm } from '../hooks/useConfirm'
 import { computeWarmupSets } from '../lib/warmup'
 import { suggestProgression } from '../lib/progression'
 import { IconList, IconTrophy } from '../components/icons'
@@ -32,6 +33,7 @@ export function ActiveWorkout() {
     finishWorkout,
   } = useActiveWorkout()
   useWakeLock(Boolean(session))
+  const confirm = useConfirm()
   const settings = useSettings()
   const finishedSessions = useSessions()
   const allExercises = useExercises({ includeArchived: true })
@@ -133,7 +135,12 @@ export function ActiveWorkout() {
     const remaining = plan.length - completedCount
     if (
       remaining > 0 &&
-      !window.confirm(`Quedan ${remaining} series sin registrar. ¿Finalizar el entreno igualmente?`)
+      !(await confirm({
+        title: 'Finalizar entreno',
+        message: `Quedan ${remaining} series sin registrar. ¿Finalizar el entreno igualmente?`,
+        confirmText: 'Finalizar',
+        cancelText: 'Seguir entrenando',
+      }))
     ) {
       return
     }

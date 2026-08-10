@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { useBlocker } from 'react-router-dom'
+import { useConfirm } from './useConfirm'
 
 const WORKOUT_PATH = '/entreno'
-const CONFIRM_MESSAGE = 'Tienes un entreno en curso, ¿seguro que quieres salir?'
 
 /**
  * Evita salir sin querer a mitad de entreno: confirma antes de navegar fuera de /entreno
@@ -11,6 +11,7 @@ const CONFIRM_MESSAGE = 'Tienes un entreno en curso, ¿seguro que quieres salir?
  * de no perder el hilo del entreno por un toque accidental.
  */
 export function useWorkoutExitGuard(hasActiveSession: boolean) {
+  const confirm = useConfirm()
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       hasActiveSession &&
@@ -20,12 +21,21 @@ export function useWorkoutExitGuard(hasActiveSession: boolean) {
 
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    if (window.confirm(CONFIRM_MESSAGE)) {
-      blocker.proceed()
-    } else {
-      blocker.reset()
+    let cancelled = false
+    void confirm({
+      title: 'Salir del entreno',
+      message: 'Tienes un entreno en curso, ¿seguro que quieres salir?',
+      confirmText: 'Salir',
+      cancelText: 'Seguir entrenando',
+    }).then((ok) => {
+      if (cancelled) return
+      if (ok) blocker.proceed()
+      else blocker.reset()
+    })
+    return () => {
+      cancelled = true
     }
-  }, [blocker])
+  }, [blocker, confirm])
 
   useEffect(() => {
     if (!hasActiveSession) return

@@ -12,6 +12,8 @@
   --color-border: var(--gt-border);
   --color-accent: var(--gt-accent);
   --color-accent-ink: var(--gt-accent-ink);
+  --color-danger: var(--gt-danger);
+  --color-danger-ink: var(--gt-danger-ink);
 
   --font-display: 'Teko', sans-serif;
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
@@ -27,6 +29,8 @@
   --gt-border: #e2ded2;
   --gt-accent: #ff4b26;
   --gt-accent-ink: #14161b;
+  --gt-danger: #d81e3f;
+  --gt-danger-ink: #ffffff;
 }
 
 .dark {
@@ -39,6 +43,8 @@
   --gt-border: #2a2e3a;
   --gt-accent: #ff5a36;
   --gt-accent-ink: #14161b;
+  --gt-danger: #f0405c;
+  --gt-danger-ink: #14161b;
 }
 
 html {
@@ -77,6 +83,27 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-sheet-in {
+    animation: none;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-dialog-in {
+  animation: dialog-in 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-dialog-in {
     animation: none;
   }
 }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { ThemeProvider } from './context/ThemeContext'
+import { ConfirmProvider } from './context/ConfirmProvider'
 import { ActiveWorkoutProvider } from './context/ActiveWorkoutContext'
 import { requestPersistentStorage } from './lib/persistStorage'
 import { useNotificationScheduler } from './hooks/useNotificationScheduler'
@@ -48,10 +49,12 @@ function App() {
 
   return (
     <ThemeProvider>
-      <ActiveWorkoutProvider>
-        <RouterProvider router={router} />
-        <UpdatePrompt />
-      </ActiveWorkoutProvider>
+      <ConfirmProvider>
+        <ActiveWorkoutProvider>
+          <RouterProvider router={router} />
+          <UpdatePrompt />
+        </ActiveWorkoutProvider>
+      </ConfirmProvider>
     </ThemeProvider>
   )
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { exportBackup, importBackupMerge, importBackupReplace, markBackupCompleted, updateSettings } from '../db/db'
 import { useSettings } from '../hooks/useSettings'
+import { useConfirm } from '../hooks/useConfirm'
 import {
   getNotificationPermission,
   requestNotificationPermission,
@@ -42,6 +43,7 @@ const REMINDER_DAY_OPTIONS: { value: number; label: string }[] = [
 
 export function Settings() {
   const settings = useSettings()
+  const confirm = useConfirm()
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [permission, setPermission] = useState<NotificationPermissionState>(() => getNotificationPermission())
@@ -142,11 +144,16 @@ export function Settings() {
     event.target.value = ''
     if (!file) return
 
-    const confirmMessage =
-      importMode === 'replace'
-        ? 'Esto reemplazará todos tus datos actuales (rutinas, entrenos, récords) por los del archivo. ¿Continuar?'
-        : 'Esto añadirá al archivo lo que falte de tus datos actuales, sin borrar nada. ¿Continuar?'
-    if (!window.confirm(confirmMessage)) return
+    const confirmed = await confirm({
+      title: importMode === 'replace' ? 'Reemplazar datos' : 'Importar datos',
+      message:
+        importMode === 'replace'
+          ? 'Esto reemplazará todos tus datos actuales (rutinas, entrenos, récords) por los del archivo. ¿Continuar?'
+          : 'Esto añadirá al archivo lo que falte de tus datos actuales, sin borrar nada. ¿Continuar?',
+      confirmText: importMode === 'replace' ? 'Reemplazar' : 'Importar',
+      tone: importMode === 'replace' ? 'destructive' : 'normal',
+    })
+    if (!confirmed) return
 
     try {
       const text = await file.text()

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useActiveWorkout } from '../hooks/useActiveWorkout'
 import { useExercises } from '../hooks/useExercises'
+import { useConfirm } from '../hooks/useConfirm'
 import { Sheet } from './Sheet'
 import { ExercisePickerSheet } from './ExercisePickerSheet'
 import { IconChevronDown, IconChevronUp } from './icons'
@@ -32,6 +33,7 @@ const STATUS_LABELS: Record<Status, string> = {
 export function WorkoutPlanSheet({ open, onClose }: WorkoutPlanSheetProps) {
   const { session, currentStep, moveExercise, setExerciseSkipped, substituteExercise, addExercise } =
     useActiveWorkout()
+  const confirm = useConfirm()
   const allExercises = useExercises({ includeArchived: true })
   const exercisesById = useMemo(
     () => new Map((allExercises ?? []).map((exercise) => [exercise.id, exercise])),
@@ -56,11 +58,12 @@ export function WorkoutPlanSheet({ open, onClose }: WorkoutPlanSheetProps) {
 
       let mode: 'auto' | 'carry' | 'fresh' = 'auto'
       if (hasLoggedSets && sameKind) {
-        const carry = window.confirm(
-          `Ya has registrado ${entry!.sets.length} serie(s) de "${oldExercise?.name}". ` +
-            `Aceptar: pasan a contar como de "${exercise.name}". Cancelar: se quedan en el ` +
-            `historial como "${oldExercise?.name}" y "${exercise.name}" empieza desde cero.`,
-        )
+        const carry = await confirm({
+          title: 'Sustituir ejercicio',
+          message: `Ya has registrado ${entry!.sets.length} serie(s) de "${oldExercise?.name}".`,
+          confirmText: `Contar como "${exercise.name}"`,
+          cancelText: `Empezar "${exercise.name}" desde cero`,
+        })
         mode = carry ? 'carry' : 'fresh'
       }
       await substituteExercise(order, exercise.id, mode)

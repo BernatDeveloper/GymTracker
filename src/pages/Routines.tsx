@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useRoutines } from '../hooks/useRoutines'
 import { useActiveWorkout } from '../hooks/useActiveWorkout'
+import { useConfirm } from '../hooks/useConfirm'
 import { deleteRoutine, duplicateRoutine } from '../db/db'
 import { IconCopy, IconPencil, IconPlus, IconTrash } from '../components/icons'
 import type { Routine } from '../types/routine'
@@ -9,11 +10,22 @@ export function Routines() {
   const routines = useRoutines()
   const { session, startWorkout } = useActiveWorkout()
   const navigate = useNavigate()
+  const confirm = useConfirm()
 
   async function handleStart(routine: Routine) {
     if (session) return
     await startWorkout(routine)
     navigate('/entreno')
+  }
+
+  async function handleDelete(routine: Routine) {
+    const confirmed = await confirm({
+      title: 'Borrar rutina',
+      message: `¿Borrar la rutina "${routine.name}"? Esta acción no se puede deshacer.`,
+      confirmText: 'Borrar',
+      tone: 'destructive',
+    })
+    if (confirmed) await deleteRoutine(routine.id)
   }
 
   return (
@@ -89,11 +101,7 @@ export function Routines() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (window.confirm(`¿Borrar la rutina "${routine.name}"? Esta acción no se puede deshacer.`)) {
-                    deleteRoutine(routine.id)
-                  }
-                }}
+                onClick={() => handleDelete(routine)}
                 className="ml-auto flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
               >
                 <IconTrash className="size-4" />
