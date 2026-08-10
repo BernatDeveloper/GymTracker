@@ -244,6 +244,7 @@ export async function startWorkoutSession(routine: Routine) {
     exercises: routine.exercises.map((re) => ({
       exerciseId: re.exerciseId,
       order: re.order,
+      localId: crypto.randomUUID(),
       targetSets: re.targetSets,
       targetReps: re.targetReps,
       targetDurationSeconds: re.targetDurationSeconds,
@@ -314,6 +315,35 @@ export async function moveSessionExercise(sessionId: string, order: number, dire
 }
 
 /**
+ * Aplica de una vez el resultado de un arrastre (Fase 21.1) sobre el tramo de ejercicios
+ * PENDIENTES de la sesión: a diferencia de `moveSessionExercise` (pensado para los botones
+ * subir/bajar, un intercambio adyacente cada vez), esto escribe el orden final en una sola
+ * escritura al soltar, en vez de ir persistiendo cada cruce intermedio del gesto. Mismo candado
+ * de seguridad que los botones: solo reordena huecos sin series registradas, y solo entre ellos
+ * mismos (nunca desplaza a un ejercicio ya hecho, actual u omitido).
+ */
+export async function reorderSessionExercises(sessionId: string, orderedIds: number[]) {
+  await db.transaction('rw', db.sessions, async () => {
+    const session = await db.sessions.get(sessionId)
+    if (!session) return
+
+    const positions = orderedIds.map((order) => session.exercises.findIndex((e) => e.order === order))
+    if (positions.some((pos) => pos < 0 || session.exercises[pos].sets.length > 0)) return
+
+    const byOrder = new Map(session.exercises.map((e) => [e.order, e]))
+    const reordered = orderedIds.map((order) => byOrder.get(order))
+    if (reordered.some((e) => e == null)) return
+
+    const next = [...session.exercises]
+    ;[...positions].sort((a, b) => a - b).forEach((pos, i) => {
+      next[pos] = reordered[i]!
+    })
+    session.exercises = sanitizeSupersets(next.map((e, i) => ({ ...e, order: i })))
+    await db.sessions.put(session)
+  })
+}
+
+/**
  * Omite (o deshace omitir) un ejercicio de la sesión: deja de generar pasos del plan a partir
  * de ahora, pero las series que ya tuviera registradas se quedan en el historial tal cual.
  */
@@ -335,6 +365,7 @@ export async function addSessionExercise(sessionId: string, exercise: Exercise) 
     const entry: SessionExercise = {
       exerciseId: exercise.id,
       order: session.exercises.length,
+      localId: crypto.randomUUID(),
       targetSets: 3,
       targetReps: exercise.kind === 'reps' ? 10 : undefined,
       targetDurationSeconds: exercise.kind === 'time' ? 30 : undefined,
@@ -394,6 +425,7 @@ export async function substituteSessionExercise(
       const freshEntry: SessionExercise = {
         exerciseId: newExerciseId,
         order: current.order + 1,
+        localId: crypto.randomUUID(),
         targetSets: current.targetSets ?? 3,
         targetReps: newExercise.kind === 'reps' ? (current.targetReps ?? 10) : undefined,
         targetDurationSeconds: newExercise.kind === 'time' ? (current.targetDurationSeconds ?? 30) : undefined,

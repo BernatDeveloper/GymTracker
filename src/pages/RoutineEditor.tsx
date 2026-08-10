@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { Reorder, useDragControls } from 'framer-motion'
 import { createRoutine, updateRoutine } from '../db/db'
 import { useRoutine } from '../hooks/useRoutine'
 import { useExercises } from '../hooks/useExercises'
@@ -12,6 +13,47 @@ import type { RoutineExercise } from '../types/routine'
 
 function reindex(list: RoutineExercise[]): RoutineExercise[] {
   return list.map((exercise, order) => ({ ...exercise, order }))
+}
+
+/** Rellena `localId` en ejercicios cargados de una rutina guardada antes de la Fase 21.1. */
+function withLocalIds(list: RoutineExercise[]): RoutineExercise[] {
+  return list.map((exercise) => (exercise.localId ? exercise : { ...exercise, localId: crypto.randomUUID() }))
+}
+
+/**
+ * Una fila arrastrable (Fase 21.1): `useDragControls` vive aquí, por-item, para poder activar el
+ * arrastre solo desde el asa de `RoutineExerciseRow` (`dragListener={false}`) y no desde
+ * cualquier toque en la fila, que rompería los botones y campos de dentro.
+ */
+function ReorderableExercise({
+  routineExercise,
+  wrapperClassName,
+  supersetLabel,
+  ...rowProps
+}: {
+  routineExercise: RoutineExercise
+  wrapperClassName: string
+  supersetLabel?: string
+} & Omit<Parameters<typeof RoutineExerciseRow>[0], 'routineExercise' | 'dragControls'>) {
+  const dragControls = useDragControls()
+  return (
+    <Reorder.Item
+      as="div"
+      value={routineExercise}
+      dragListener={false}
+      dragControls={dragControls}
+      layout
+      whileDrag={{ scale: 1.02, boxShadow: '0 12px 28px -8px rgb(0 0 0 / 0.35)' }}
+      className={wrapperClassName}
+    >
+      {supersetLabel && (
+        <p className="bg-accent/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-accent">
+          {supersetLabel}
+        </p>
+      )}
+      <RoutineExerciseRow routineExercise={routineExercise} dragControls={dragControls} {...rowProps} />
+    </Reorder.Item>
+  )
 }
 
 export function RoutineEditor() {
@@ -36,7 +78,7 @@ export function RoutineEditor() {
     if (isEditing && routine && !initialized.current) {
       setName(routine.name)
       setDescription(routine.description ?? '')
-      setExercises(routine.exercises)
+      setExercises(withLocalIds(routine.exercises))
       initialized.current = true
     }
   }, [isEditing, routine])
@@ -54,6 +96,13 @@ export function RoutineEditor() {
     }
     return map
   }, [blocks])
+  const groupSizeByFirstIndex = useMemo(() => {
+    const map = new Map<number, number>()
+    for (const block of blocks) {
+      if (block.type === 'superset') map.set(block.items[0].index, block.items.length)
+    }
+    return map
+  }, [blocks])
 
   function addExercise(exercise: Exercise) {
     setExercises((prev) => [
@@ -61,6 +110,7 @@ export function RoutineEditor() {
       {
         exerciseId: exercise.id,
         order: prev.length,
+        localId: crypto.randomUUID(),
         targetSets: 3,
         targetReps: exercise.kind === 'reps' ? 10 : undefined,
         targetDurationSeconds: exercise.kind === 'time' ? 30 : undefined,
@@ -99,6 +149,13 @@ export function RoutineEditor() {
 
   function toggleLink(index: number) {
     setExercises((prev) => toggleLinkWithNext(prev, index))
+  }
+
+  /** Arrastre libre (Fase 21.1): la superserie se recalcula sola desde la adyacencia resultante,
+   * igual que ya hacían `moveExercise`/`removeExercise` — un grupo cuyos miembros dejan de ser
+   * contiguos al soltar se disuelve, sin lógica nueva que mantener en paralelo. */
+  function handleReorder(newOrder: RoutineExercise[]) {
+    setExercises(sanitizeSupersets(reindex(newOrder)))
   }
 
   async function handleSave(event: FormEvent) {
@@ -176,62 +233,61 @@ export function RoutineEditor() {
           </p>
         )}
 
-        <div className="flex flex-col gap-3">
-          {blocks.map((block) =>
-            block.type === 'single' ? (
-              <div key={`single-${block.item.index}`} className="rounded-2xl border border-border bg-surface">
-                <RoutineExerciseRow
-                  routineExercise={block.item.exercise}
-                  exercise={exercisesById.get(block.item.exercise.exerciseId)}
-                  position={block.item.index + 1}
-                  isFirst={block.item.index === 0}
-                  isLast={block.item.index === exercises.length - 1}
-                  onChange={(patch) => updateExercise(block.item.index, patch)}
-                  onRemove={() => removeExercise(block.item.index)}
-                  onMoveUp={() => moveExercise(block.item.index, -1)}
-                  onMoveDown={() => moveExercise(block.item.index, 1)}
-                  showLinkToggle={block.item.index < exercises.length - 1}
-                  linked={isLinkedToNext(exercises, block.item.index)}
-                  onToggleLink={() => toggleLink(block.item.index)}
-                  showRestField
-                  restValue={block.item.exercise.restSeconds}
-                  onRestChange={(seconds) => updateExercise(block.item.index, { restSeconds: seconds })}
-                />
-              </div>
-            ) : (
-              <div
-                key={`superset-${block.items[0].index}`}
-                className="overflow-hidden rounded-2xl border-2 border-accent/50 bg-surface"
-              >
-                <p className="bg-accent/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-accent">
-                  Superserie · {block.items.length} ejercicios
-                </p>
-                <div className="divide-y divide-border">
-                  {block.items.map(({ exercise: re, index }) => (
-                    <RoutineExerciseRow
-                      key={index}
-                      routineExercise={re}
-                      exercise={exercisesById.get(re.exerciseId)}
-                      position={index + 1}
-                      isFirst={index === 0}
-                      isLast={index === exercises.length - 1}
-                      onChange={(patch) => updateExercise(index, patch)}
-                      onRemove={() => removeExercise(index)}
-                      onMoveUp={() => moveExercise(index, -1)}
-                      onMoveDown={() => moveExercise(index, 1)}
-                      showLinkToggle={index < exercises.length - 1}
-                      linked={isLinkedToNext(exercises, index)}
-                      onToggleLink={() => toggleLink(index)}
-                      showRestField={blockLastIndexByIndex.get(index) === index}
-                      restValue={exercises[blockLastIndexByIndex.get(index) ?? index].restSeconds}
-                      onRestChange={(seconds) => updateGroupRest(blockLastIndexByIndex.get(index) ?? index, seconds)}
-                    />
-                  ))}
-                </div>
-              </div>
-            ),
-          )}
-        </div>
+        {/* Fase 21.1: lista plana arrastrable (Reorder.Group). Las superseries ya no son un
+            `<div>` que envuelve varias filas — cada ejercicio es su propio `Reorder.Item`
+            arrastrable por separado, y el "cuadro" de superserie es solo un borde/redondeo que
+            depende de la posición del ejercicio dentro de su grupo (primero/medio/último), para
+            que el grupo se pueda recomponer libremente arrastrando. */}
+        <Reorder.Group
+          as="div"
+          axis="y"
+          values={exercises}
+          onReorder={handleReorder}
+          className="flex flex-col gap-3"
+        >
+          {exercises.map((re, index) => {
+            const isSuperset = Boolean(re.supersetGroup)
+            const isFirstOfGroup = isSuperset && exercises[index - 1]?.supersetGroup !== re.supersetGroup
+            const isLastOfGroup = isSuperset && exercises[index + 1]?.supersetGroup !== re.supersetGroup
+            const blockLast = blockLastIndexByIndex.get(index) ?? index
+
+            let wrapperClassName = 'overflow-hidden bg-surface '
+            if (!isSuperset) {
+              wrapperClassName += 'rounded-2xl border border-border'
+            } else if (isFirstOfGroup && isLastOfGroup) {
+              wrapperClassName += 'rounded-2xl border-2 border-accent/50'
+            } else if (isFirstOfGroup) {
+              wrapperClassName += 'rounded-t-2xl border-2 border-accent/50 border-b-0'
+            } else if (isLastOfGroup) {
+              wrapperClassName += 'rounded-b-2xl border-x-2 border-b-2 border-x-accent/50 border-b-accent/50 border-t border-t-border'
+            } else {
+              wrapperClassName += 'border-x-2 border-x-accent/50 border-t border-t-border'
+            }
+
+            return (
+              <ReorderableExercise
+                key={re.localId}
+                routineExercise={re}
+                wrapperClassName={wrapperClassName}
+                supersetLabel={isFirstOfGroup ? `Superserie · ${groupSizeByFirstIndex.get(index) ?? 0} ejercicios` : undefined}
+                exercise={exercisesById.get(re.exerciseId)}
+                position={index + 1}
+                isFirst={index === 0}
+                isLast={index === exercises.length - 1}
+                onChange={(patch) => updateExercise(index, patch)}
+                onRemove={() => removeExercise(index)}
+                onMoveUp={() => moveExercise(index, -1)}
+                onMoveDown={() => moveExercise(index, 1)}
+                showLinkToggle={index < exercises.length - 1}
+                linked={isLinkedToNext(exercises, index)}
+                onToggleLink={() => toggleLink(index)}
+                showRestField={blockLast === index}
+                restValue={exercises[blockLast].restSeconds}
+                onRestChange={(seconds) => updateGroupRest(blockLast, seconds)}
+              />
+            )
+          })}
+        </Reorder.Group>
       </div>
 
       <button

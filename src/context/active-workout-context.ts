@@ -49,6 +49,8 @@ export interface ActiveWorkoutContextValue {
   // Fase 10 (MEJORAS.md): control del entreno en vivo, sin salir de la sesión.
   /** Mueve el ejercicio en `order` una posición (solo si ni él ni el vecino tienen series aún). */
   moveExercise: (order: number, direction: -1 | 1) => Promise<void>
+  /** Arrastre (Fase 21.1): aplica de una vez el nuevo orden de los `order` pendientes dados. */
+  reorderExercises: (orderedIds: number[]) => Promise<void>
   /** Omite (o deshace omitir) el resto de un ejercicio; sus series ya hechas quedan en el historial. */
   setExerciseSkipped: (order: number, skipped: boolean) => Promise<void>
   /** Sustituye el ejercicio de un hueco por otro del catálogo, conservando el hueco. */

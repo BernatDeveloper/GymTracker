@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
+import type { DragControls } from 'framer-motion'
 import { Sheet } from './Sheet'
 import { NumericKeypad } from './NumericKeypad'
-import { IconChevronDown, IconChevronUp, IconTrash } from './icons'
+import { IconChevronDown, IconChevronUp, IconGripVertical, IconTrash } from './icons'
 import type { Exercise } from '../types/exercise'
 import type { RoutineExercise } from '../types/routine'
 
@@ -23,6 +24,9 @@ interface RoutineExerciseRowProps {
   showRestField: boolean
   restValue: number
   onRestChange: (seconds: number) => void
+  /** Fase 21.1: control de arrastre del `Reorder.Item` padre; el asa lo activa a mano para que
+   * el resto de la fila (botones, campos) siga respondiendo a toques normales. */
+  dragControls: DragControls
 }
 
 export function RoutineExerciseRow({
@@ -41,6 +45,7 @@ export function RoutineExerciseRow({
   showRestField,
   restValue,
   onRestChange,
+  dragControls,
 }: RoutineExerciseRowProps) {
   const kind = exercise?.kind ?? 'reps'
 
@@ -48,6 +53,14 @@ export function RoutineExerciseRow({
     <div className="flex flex-col gap-3 p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-baseline gap-2">
+          <button
+            type="button"
+            aria-label="Arrastrar para reordenar"
+            onPointerDown={(event) => dragControls.start(event)}
+            className="cursor-grab touch-none rounded-lg p-1 text-ink-muted active:cursor-grabbing"
+          >
+            <IconGripVertical className="size-4" />
+          </button>
           <span className="font-display text-xl text-ink-muted tabular-nums">{position}</span>
           <p className="font-medium">{exercise?.name ?? 'Ejercicio'}</p>
         </div>

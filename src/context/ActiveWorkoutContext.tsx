@@ -9,6 +9,7 @@ import {
   moveSessionExercise,
   recalculateRecordsForSession,
   recordRestSeconds,
+  reorderSessionExercises,
   setSessionExerciseSkipped,
   startWorkoutSession,
   substituteSessionExercise,
@@ -183,6 +184,12 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
     await moveSessionExercise(session.id, order, direction)
   }
 
+  /** Aplica de una vez el resultado de un arrastre (Fase 21.1) sobre los huecos pendientes. */
+  async function reorderExercises(orderedIds: number[]) {
+    if (!session) return
+    await reorderSessionExercises(session.id, orderedIds)
+  }
+
   async function setExerciseSkipped(order: number, skipped: boolean) {
     if (!session) return
     await setSessionExerciseSkipped(session.id, order, skipped)
@@ -217,6 +224,7 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
         setRestPreset,
         finishWorkout,
         moveExercise,
+        reorderExercises,
         setExerciseSkipped,
         substituteExercise,
         addExercise,

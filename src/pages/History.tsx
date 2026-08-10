@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import { useSessions } from '../hooks/useSessions'
 import { formatDate, formatDurationMinutes } from '../lib/format'
 import { sessionVolume, sessionDurationMinutes } from '../lib/workoutStats'
 import { FilterChip } from '../components/FilterChip'
+import { staggerContainer, staggerItem } from '../lib/motion'
 
 const ALL_ROUTINES = 'todas'
 
@@ -124,11 +126,17 @@ export function History() {
         <p className="py-16 text-center text-sm text-ink-muted">Ningún entreno coincide con el filtro.</p>
       )}
 
-      <ul className="flex flex-col gap-3">
+      <motion.ul
+        key={routineFilter + fromDate + toDate}
+        variants={staggerContainer}
+        initial="hidden"
+        animate="show"
+        className="flex flex-col gap-3"
+      >
         {filteredSessions?.map((session) => {
           const minutes = sessionDurationMinutes(session)
           return (
-            <li key={session.id}>
+            <motion.li key={session.id} variants={staggerItem}>
               <Link
                 to={`/historial/${session.id}`}
                 className="block rounded-2xl border border-border bg-surface p-4"
@@ -142,10 +150,10 @@ export function History() {
                   <span>{sessionVolume(session).toLocaleString('es-ES')} kg de volumen</span>
                 </div>
               </Link>
-            </li>
+            </motion.li>
           )
         })}
-      </ul>
+      </motion.ul>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useActiveWorkout } from '../hooks/useActiveWorkout'
 import { useExercises } from '../hooks/useExercises'
 import { useRestTimer } from '../hooks/useRestTimer'
@@ -331,7 +332,18 @@ export function ActiveWorkout() {
             </div>
           )}
 
-          <div className="flex flex-col gap-4 rounded-3xl border border-border bg-surface p-6">
+          {/* Transición al pasar de serie (Fase 21.3): la card entera cambia con una key ligada
+              a la serie/ejercicio actual, así que cada "Completar serie" dispara un fundido
+              breve en vez de refrescar de golpe. */}
+          <AnimatePresence mode="wait">
+          <motion.div
+            key={`${currentStep?.order}-${currentStep?.setNumber}`}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+            className="flex flex-col gap-4 rounded-3xl border border-border bg-surface p-6"
+          >
           <div>
             {currentStep && currentStep.roundSize > 1 && (
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-accent">Superserie</p>
@@ -390,7 +402,8 @@ export function ActiveWorkout() {
           >
             Completar serie
           </button>
-          </div>
+          </motion.div>
+          </AnimatePresence>
         </>
       )}
     </div>

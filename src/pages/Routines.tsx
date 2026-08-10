@@ -1,8 +1,10 @@
 import { Link, useNavigate } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useRoutines } from '../hooks/useRoutines'
 import { useActiveWorkout } from '../hooks/useActiveWorkout'
 import { useConfirm } from '../hooks/useConfirm'
 import { deleteRoutine, duplicateRoutine } from '../db/db'
+import { staggerContainer, staggerItem, listItemExit } from '../lib/motion'
 import { IconCopy, IconPencil, IconPlus, IconTrash } from '../components/icons'
 import type { Routine } from '../types/routine'
 
@@ -62,9 +64,21 @@ export function Routines() {
         </p>
       )}
 
-      <ul className="flex flex-col gap-3">
-        {routines?.map((routine) => (
-          <li key={routine.id} className="rounded-2xl border border-border bg-surface p-4">
+      <motion.ul
+        variants={staggerContainer}
+        initial="hidden"
+        animate="show"
+        className="flex flex-col gap-3"
+      >
+        <AnimatePresence mode="popLayout">
+          {routines?.map((routine) => (
+            <motion.li
+              key={routine.id}
+              layout
+              variants={staggerItem}
+              exit={listItemExit}
+              className="rounded-2xl border border-border bg-surface p-4"
+            >
             <Link to={`/rutinas/${routine.id}/editar`} className="block">
               <p className="font-display text-2xl">{routine.name}</p>
               {routine.description && <p className="text-sm text-ink-muted">{routine.description}</p>}
@@ -114,9 +128,10 @@ export function Routines() {
                 <span className="hidden min-[380px]:inline">Borrar</span>
               </button>
             </div>
-          </li>
-        ))}
-      </ul>
+            </motion.li>
+          ))}
+        </AnimatePresence>
+      </motion.ul>
     </div>
   )
 }
