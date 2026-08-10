@@ -476,6 +476,81 @@ export async function recalculateRecordsForSession(sessionId: string): Promise<s
   return improved
 }
 
+/**
+ * Recalcula desde cero el récord de un ejercicio a partir del historial ACTUAL, sin comparar
+ * con el caché existente (a diferencia de `recalculateRecordsForSession`, que solo puede
+ * mejorar porque siempre parte de sesiones ya existentes más la que se acaba de terminar). Se
+ * usa tras borrar historial (Fase 18): aquí el récord puede bajar o desaparecer, así que hay
+ * que sobrescribir sin más, o borrar la fila si ya no queda ninguna serie que lo sostenga.
+ */
+async function recalculateRecordForExercise(exerciseId: string) {
+  const exercise = await db.exercises.get(exerciseId)
+  if (!exercise) {
+    await db.records.delete(exerciseId)
+    return
+  }
+  const finishedSessions = await db.sessions.filter((s) => s.endTime !== undefined).toArray()
+  const best = computeBestForExercise(finishedSessions, exerciseId, exercise.kind)
+  const hasAnyBest = Object.values(best).some((value) => value != null)
+  if (hasAnyBest) {
+    await db.records.put({ exerciseId, ...best, achievedAt: Date.now() })
+  } else {
+    await db.records.delete(exerciseId)
+  }
+}
+
+/**
+ * Borra una sesión del historial y recalcula (Fase 18.1) los récords de los ejercicios que
+ * tocaba, para no dejar un PR "huérfano" apuntando a una sesión que ya no existe: si esa sesión
+ * sostenía el récord, el nuevo mejor puede bajar o desaparecer del todo.
+ */
+export async function deleteSession(sessionId: string) {
+  await db.transaction('rw', db.sessions, db.exercises, db.records, async () => {
+    const session = await db.sessions.get(sessionId)
+    if (!session) return
+    const touchedExerciseIds = new Set(
+      session.exercises.filter((e) => e.sets.some((s) => s.completed)).map((e) => e.exerciseId),
+    )
+    await db.sessions.delete(sessionId)
+    for (const exerciseId of touchedExerciseIds) {
+      await recalculateRecordForExercise(exerciseId)
+    }
+  })
+}
+
+/**
+ * "Eliminar" un récord (Fase 18.2) no puede significar borrar la fila sin más: en cuanto se
+ * complete otra serie de ese ejercicio (o se recalcule al finalizar cualquier entreno), volvería
+ * a aparecer con el mismo valor, porque el PR está cacheado a partir del historial, no es un dato
+ * independiente. Así que aquí "eliminar" recomputa esa marca desde las sesiones existentes: si
+ * el historial la sigue respaldando, reaparece igual (y de paso sirve para corregir un caché
+ * desincronizado); solo desaparece de verdad si ya no queda ninguna serie que la sostenga.
+ */
+export async function deleteRecord(exerciseId: string) {
+  await db.transaction('rw', db.sessions, db.exercises, db.records, async () => {
+    await recalculateRecordForExercise(exerciseId)
+  })
+}
+
+/**
+ * Reset de fábrica (Fase 18.4): vacía todas las tablas, vuelve a sembrar el catálogo base de
+ * ejercicios (igual que `on('populate')` en una instalación nueva) y deja `settings` sin fila
+ * propia, de forma que `useSettings()` cae a `DEFAULT_SETTINGS` igual que en una instalación
+ * nueva. Atómico: si algo falla a mitad, la base no queda a medio borrar.
+ */
+export async function resetAllData() {
+  await db.transaction('rw', db.settings, db.exercises, db.routines, db.sessions, db.records, async () => {
+    await Promise.all([
+      db.settings.clear(),
+      db.exercises.clear(),
+      db.routines.clear(),
+      db.sessions.clear(),
+      db.records.clear(),
+    ])
+    await db.exercises.bulkAdd(SEED_EXERCISES)
+  })
+}
+
 export async function exportBackup(): Promise<Backup> {
   const [exercises, routines, sessions, records, settings] = await Promise.all([
     db.exercises.toArray(),

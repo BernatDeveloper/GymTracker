@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
-import { exportBackup, importBackupMerge, importBackupReplace, markBackupCompleted, updateSettings } from '../db/db'
+import { useNavigate } from 'react-router-dom'
+import {
+  exportBackup,
+  importBackupMerge,
+  importBackupReplace,
+  markBackupCompleted,
+  resetAllData,
+  updateSettings,
+} from '../db/db'
 import { useSettings } from '../hooks/useSettings'
 import { useConfirm } from '../hooks/useConfirm'
 import {
@@ -13,7 +21,7 @@ import { canShareJsonFile, saveJsonFile, shareJsonFile } from '../lib/fileExport
 import { formatBytes, formatRelativeDays } from '../lib/format'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { Switch } from '../components/Switch'
-import { IconBell, IconDownload, IconShare, IconUpload } from '../components/icons'
+import { IconBell, IconDownload, IconShare, IconTrash, IconUpload } from '../components/icons'
 
 type Status = { kind: 'idle' } | { kind: 'success'; message: string } | { kind: 'error'; message: string }
 type ImportMode = 'replace' | 'merge'
@@ -44,6 +52,7 @@ const REMINDER_DAY_OPTIONS: { value: number; label: string }[] = [
 export function Settings() {
   const settings = useSettings()
   const confirm = useConfirm()
+  const navigate = useNavigate()
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [permission, setPermission] = useState<NotificationPermissionState>(() => getNotificationPermission())
@@ -168,6 +177,37 @@ export function Settings() {
       const message = error instanceof Error ? error.message : 'El archivo no es un backup válido de GymTracker.'
       setStatus({ kind: 'error', message })
     }
+  }
+
+  function scrollToBackupSection() {
+    document.getElementById('backup-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  // Doble confirmación destructiva (Fase 18.4): la primera recuerda exportar antes de seguir, la
+  // segunda obliga a leer que no hay vuelta atrás. Solo tras las dos se borra de verdad.
+  async function handleReset() {
+    const firstStep = await confirm({
+      title: 'Restablecer todo',
+      message:
+        'Esto borrará todas tus rutinas, entrenos y récords, y restaurará los ajustes de fábrica. ' +
+        'Exporta una copia antes si quieres conservar tus datos.',
+      confirmText: 'Continuar',
+      cancelText: 'Cancelar',
+      tone: 'destructive',
+    })
+    if (!firstStep) return
+
+    const secondStep = await confirm({
+      title: '¿Seguro del todo?',
+      message: 'Se borrará todo y no se puede deshacer.',
+      confirmText: 'Restablecer todo',
+      cancelText: 'Cancelar',
+      tone: 'destructive',
+    })
+    if (!secondStep) return
+
+    await resetAllData()
+    navigate('/')
   }
 
   return (
@@ -446,7 +486,7 @@ export function Settings() {
         )}
       </section>
 
-      <section className="rounded-2xl border border-border bg-surface p-4">
+      <section id="backup-section" className="scroll-mt-4 rounded-2xl border border-border bg-surface p-4">
         <p className="font-medium">Copia de seguridad</p>
         <p className="text-sm text-ink-muted">
           Tus datos viven solo en este dispositivo. Exporta un JSON de vez en cuando para no
@@ -534,6 +574,29 @@ export function Settings() {
             {status.message}
           </p>
         )}
+      </section>
+
+      <section className="rounded-2xl border border-danger/40 bg-surface p-4">
+        <p className="font-medium text-danger">Zona de peligro</p>
+        <p className="text-sm text-ink-muted">
+          Borra rutinas, entrenos, récords y ajustes, y vuelve al estado inicial de la app.{' '}
+          <button
+            type="button"
+            onClick={scrollToBackupSection}
+            className="underline decoration-dotted underline-offset-4 hover:text-ink"
+          >
+            Exporta una copia antes
+          </button>{' '}
+          si quieres conservar tus datos.
+        </p>
+        <button
+          type="button"
+          onClick={handleReset}
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-danger py-2.5 text-sm font-semibold text-danger-ink transition-transform active:scale-[0.98]"
+        >
+          <IconTrash className="size-4" />
+          Restablecer todo
+        </button>
       </section>
     </div>
   )
