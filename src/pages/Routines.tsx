@@ -83,29 +83,35 @@ export function Routines() {
               Empezar entreno
             </button>
 
-            <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
+            {/* Fase 20.1: en grid a partes iguales (nunca `ml-auto` + ancho de contenido) para
+                que los tres botones quepan siempre, y el texto se oculta bajo ~380px para que
+                "Borrar" no se corte en los móviles más estrechos. */}
+            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3">
               <Link
                 to={`/rutinas/${routine.id}/editar`}
-                className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+                aria-label="Editar rutina"
+                className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
               >
-                <IconPencil className="size-4" />
-                Editar
+                <IconPencil className="size-4 shrink-0" />
+                <span className="hidden min-[380px]:inline">Editar</span>
               </Link>
               <button
                 type="button"
                 onClick={() => duplicateRoutine(routine.id)}
-                className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+                aria-label="Duplicar rutina"
+                className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
               >
-                <IconCopy className="size-4" />
-                Duplicar
+                <IconCopy className="size-4 shrink-0" />
+                <span className="hidden min-[380px]:inline">Duplicar</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleDelete(routine)}
-                className="ml-auto flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+                aria-label="Borrar rutina"
+                className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
               >
-                <IconTrash className="size-4" />
-                Borrar
+                <IconTrash className="size-4 shrink-0" />
+                <span className="hidden min-[380px]:inline">Borrar</span>
               </button>
             </div>
           </li>

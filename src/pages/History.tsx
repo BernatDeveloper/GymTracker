@@ -72,27 +72,32 @@ export function History() {
             </div>
           )}
 
-          <div className="flex items-end gap-2">
-            <label className="flex flex-1 flex-col gap-1">
-              <span className="text-xs text-ink-muted">Desde</span>
-              <input
-                type="date"
-                value={fromDate}
-                max={toDate || undefined}
-                onChange={(event) => setFromDate(event.target.value)}
-                className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
-              />
-            </label>
-            <label className="flex flex-1 flex-col gap-1">
-              <span className="text-xs text-ink-muted">Hasta</span>
-              <input
-                type="date"
-                value={toDate}
-                min={fromDate || undefined}
-                onChange={(event) => setToDate(event.target.value)}
-                className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
-              />
-            </label>
+          {/* Fase 20.1: `flex-wrap` + `min-w` (en vez de forzar los dos campos + "Limpiar" en
+              una sola fila) para que nunca desborden ni queden apretados en móviles estrechos;
+              si no caben los dos campos de fecha, el segundo pasa a su propia línea. */}
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="flex min-w-36 flex-1 flex-col gap-1">
+                <span className="text-xs text-ink-muted">Desde</span>
+                <input
+                  type="date"
+                  value={fromDate}
+                  max={toDate || undefined}
+                  onChange={(event) => setFromDate(event.target.value)}
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                />
+              </label>
+              <label className="flex min-w-36 flex-1 flex-col gap-1">
+                <span className="text-xs text-ink-muted">Hasta</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  min={fromDate || undefined}
+                  onChange={(event) => setToDate(event.target.value)}
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                />
+              </label>
+            </div>
             {hasDateFilter && (
               <button
                 type="button"
@@ -100,9 +105,9 @@ export function History() {
                   setFromDate('')
                   setToDate('')
                 }}
-                className="shrink-0 py-2 text-sm text-ink-muted"
+                className="self-start text-sm text-ink-muted underline decoration-dotted underline-offset-4 hover:text-ink"
               >
-                Limpiar
+                Limpiar filtro de fechas
               </button>
             )}
           </div>
