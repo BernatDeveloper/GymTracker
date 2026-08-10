@@ -18,9 +18,13 @@ export function Layout() {
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-ink">
       <header className="flex items-center justify-between pb-2 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(1rem,env(safe-area-inset-top))]">
-        <span className="font-display text-3xl tracking-wide">
+        <Link
+          to="/"
+          aria-label="Ir a Inicio"
+          className="cursor-pointer font-display text-3xl tracking-wide transition-opacity hover:opacity-80"
+        >
           GYM<span className="text-accent">TRACKER</span>
-        </span>
+        </Link>
         <div className="flex items-center gap-2">
           <ThemeToggle />
           <Link

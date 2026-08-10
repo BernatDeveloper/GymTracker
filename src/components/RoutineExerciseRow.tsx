@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Sheet } from './Sheet'
+import { NumericKeypad } from './NumericKeypad'
 import { IconChevronDown, IconChevronUp, IconTrash } from './icons'
 import type { Exercise } from '../types/exercise'
 import type { RoutineExercise } from '../types/routine'
@@ -65,6 +67,7 @@ export function RoutineExerciseRow({
       <div className="grid grid-cols-3 gap-2">
         <Field label="Series">
           <NumberInput
+            label="Series"
             value={routineExercise.targetSets}
             min={1}
             onChange={(value) => onChange({ targetSets: value })}
@@ -74,6 +77,7 @@ export function RoutineExerciseRow({
         {kind === 'reps' ? (
           <Field label="Reps">
             <NumberInput
+              label="Reps"
               value={routineExercise.targetReps ?? 0}
               min={0}
               onChange={(value) => onChange({ targetReps: value })}
@@ -82,9 +86,10 @@ export function RoutineExerciseRow({
         ) : (
           <Field label="Duración (s)">
             <NumberInput
+              label="Duración (s)"
               value={routineExercise.targetDurationSeconds ?? 0}
               min={0}
-              step="any"
+              allowDecimal
               onChange={(value) => onChange({ targetDurationSeconds: value })}
             />
           </Field>
@@ -92,9 +97,10 @@ export function RoutineExerciseRow({
 
         <Field label="Peso (kg)">
           <NumberInput
+            label="Peso (kg)"
             value={routineExercise.targetWeight ?? 0}
             min={0}
-            step="any"
+            allowDecimal
             onChange={(value) => onChange({ targetWeight: value || undefined })}
           />
         </Field>
@@ -104,7 +110,14 @@ export function RoutineExerciseRow({
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium text-ink-muted">Descanso (s)</span>
           <div className="flex flex-wrap items-center gap-2">
-            <NumberInput value={restValue} min={0} step="any" onChange={onRestChange} className="w-20" />
+            <NumberInput
+              label="Descanso (s)"
+              value={restValue}
+              min={0}
+              allowDecimal
+              onChange={onRestChange}
+              className="w-20"
+            />
             <div className="flex gap-1.5">
               {REST_PRESETS.map((preset) => (
                 <button
@@ -151,30 +164,65 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+/**
+ * Mismo mecanismo que el teclado numérico del entreno (Fase 9.2): un tap abre el teclado propio
+ * en una hoja, nunca el teclado nativo del móvil (Fase 16.1).
+ */
 function NumberInput({
+  label,
   value,
   onChange,
-  min,
-  step = 1,
+  min = 0,
+  allowDecimal = false,
   className = '',
 }: {
+  label: string
   value: number
   onChange: (value: number) => void
   min?: number
-  step?: number | 'any'
+  allowDecimal?: boolean
   className?: string
 }) {
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState('')
+
+  function openKeypad() {
+    setDraft('')
+    setOpen(true)
+  }
+
+  function confirmKeypad() {
+    if (draft !== '' && draft !== '.') {
+      const parsed = Number(draft)
+      if (!Number.isNaN(parsed)) onChange(Math.max(min, parsed))
+    }
+    setOpen(false)
+  }
+
   return (
-    <input
-      type="number"
-      inputMode="decimal"
-      value={value === 0 ? '' : value}
-      placeholder="0"
-      min={min}
-      step={step}
-      onChange={(event) => onChange(event.target.valueAsNumber || 0)}
-      className={`rounded-xl border border-border bg-canvas px-3 py-2 text-ink tabular-nums focus-visible:outline-2 focus-visible:outline-accent ${className}`}
-    />
+    <>
+      <button
+        type="button"
+        onClick={openKeypad}
+        className={`rounded-xl border border-border bg-canvas px-3 py-2 text-center text-ink tabular-nums focus-visible:outline-2 focus-visible:outline-accent ${className}`}
+      >
+        {value || '0'}
+      </button>
+
+      <Sheet open={open} onClose={() => setOpen(false)} title={label}>
+        <div className="flex flex-col gap-4">
+          <p className="text-center font-display text-6xl tabular-nums">{draft || '0'}</p>
+          <NumericKeypad value={draft} onChange={setDraft} allowDecimal={allowDecimal} />
+          <button
+            type="button"
+            onClick={confirmKeypad}
+            className="rounded-2xl bg-accent py-3 text-base font-semibold text-accent-ink transition-transform active:scale-[0.98]"
+          >
+            Listo
+          </button>
+        </div>
+      </Sheet>
+    </>
   )
 }
 

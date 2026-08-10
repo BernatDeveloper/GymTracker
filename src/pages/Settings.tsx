@@ -212,7 +212,7 @@ export function Settings() {
 
         <div className="mt-3 flex flex-col gap-4">
           <Switch
-            checked={settings.warmupEnabled ?? true}
+            checked={settings.warmupEnabled ?? false}
             onChange={(checked) => updateSettings({ warmupEnabled: checked })}
             label="Rampa de calentamiento"
             description="Series de aproximación por porcentajes antes de las efectivas"
@@ -247,7 +247,7 @@ export function Settings() {
           )}
 
           <Switch
-            checked={settings.progressionEnabled ?? true}
+            checked={settings.progressionEnabled ?? false}
             onChange={(checked) => updateSettings({ progressionEnabled: checked })}
             label="Sugerencia de progresión"
             description="Avisa cuando toca subir peso, sin cambiarlo nunca por su cuenta"

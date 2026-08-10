@@ -23,9 +23,9 @@ export const SETTINGS_ID = 1
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   weightUnit: 'kg',
-  warmupEnabled: true,
+  warmupEnabled: false,
   warmupSets: 3,
-  progressionEnabled: true,
+  progressionEnabled: false,
   progressionIncrementKg: 2.5,
   weeklyGoal: 3,
   notifyRestEnd: true,

@@ -183,6 +183,14 @@ export function IconBell(props: IconProps) {
   )
 }
 
+export function IconClose(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  )
+}
+
 export function IconSettings(props: IconProps) {
   return (
     <svg {...base} {...props}>
