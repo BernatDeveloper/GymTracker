@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reminderTime: '18:00',
   streakNudgeEnabled: true,
   backupReminderDays: 14,
+  timePrepCountdownSeconds: 3,
 }
 
 /**
@@ -86,6 +87,10 @@ export const DEFAULT_SETTINGS: Settings = {
  * backup, PERSISTENCIA.md Fase 14). Mismo razonamiento de siempre: opcionales, sin índice, con
  * valor por defecto en `DEFAULT_SETTINGS` (salvo `lastBackupAt`, cuyo `undefined` significa
  * legítimamente "todavía no se ha hecho ninguna copia").
+ *
+ * Sin versión nueva — `settings` gana `timePrepCountdownSeconds` (cuenta atrás de preparación
+ * antes del cronómetro de un ejercicio por tiempo, MEJORAS-3.md Fase 22). Mismo razonamiento de
+ * siempre: opcional, sin índice, con valor por defecto (3 s) en `DEFAULT_SETTINGS`.
  */
 class GymTrackerDB extends Dexie {
   settings!: Table<SettingsRow, number>

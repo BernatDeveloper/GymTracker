@@ -34,6 +34,8 @@ const WEEKLY_GOAL_MIN = 1
 const WEEKLY_GOAL_MAX = 7
 const BACKUP_REMINDER_MIN_DAYS = 3
 const BACKUP_REMINDER_MAX_DAYS = 60
+const TIME_PREP_MIN = 0
+const TIME_PREP_MAX = 10
 
 function backupFilename() {
   return `gymtracker-backup-${new Date().toISOString().slice(0, 10)}.json`
@@ -336,6 +338,55 @@ export function Settings() {
               </div>
             </div>
           )}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-border bg-surface p-4">
+        <p className="font-medium">Cronómetro de ejercicios por tiempo</p>
+        <p className="text-sm text-ink-muted">
+          Cuenta atrás para prepararte al pulsar "Empezar", antes de que arranque el cronómetro
+        </p>
+        <div className="mt-3 flex items-center justify-between pl-1">
+          <span className="text-xs text-ink-muted">
+            {(settings.timePrepCountdownSeconds ?? 3) === 0
+              ? 'Desactivada'
+              : `${settings.timePrepCountdownSeconds ?? 3} s de preparación`}
+          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Menos segundos de preparación"
+              onClick={() =>
+                updateSettings({
+                  timePrepCountdownSeconds: Math.max(
+                    TIME_PREP_MIN,
+                    (settings.timePrepCountdownSeconds ?? 3) - 1,
+                  ),
+                })
+              }
+              className="flex size-8 items-center justify-center rounded-full border border-border text-ink"
+            >
+              −
+            </button>
+            <span className="w-4 text-center font-display text-lg tabular-nums">
+              {settings.timePrepCountdownSeconds ?? 3}
+            </span>
+            <button
+              type="button"
+              aria-label="Más segundos de preparación"
+              onClick={() =>
+                updateSettings({
+                  timePrepCountdownSeconds: Math.min(
+                    TIME_PREP_MAX,
+                    (settings.timePrepCountdownSeconds ?? 3) + 1,
+                  ),
+                })
+              }
+              className="flex size-8 items-center justify-center rounded-full border border-border text-ink"
+            >
+              +
+            </button>
+          </div>
         </div>
       </section>
 

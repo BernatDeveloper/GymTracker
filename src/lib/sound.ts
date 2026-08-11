@@ -21,24 +21,39 @@ export function primeAudio() {
   if (ctx?.state === 'suspended') ctx.resume()
 }
 
-/** Doble aviso corto (dos tonos ascendentes) al terminar el descanso. */
-export function playRestEndSound() {
+/** Un tono corto (envolvente rápida, sin clics) en `offset` segundos a partir de ahora. */
+function playTone(frequency: number, offset: number, duration: number, peakGain: number) {
   const ctx = getAudioContext()
   if (!ctx) return
   if (ctx.state === 'suspended') ctx.resume()
 
   const now = ctx.currentTime
-  for (const [i, offset] of [0, 0.16].entries()) {
-    const oscillator = ctx.createOscillator()
-    const gain = ctx.createGain()
-    oscillator.type = 'sine'
-    oscillator.frequency.value = i === 0 ? 880 : 1108
-    gain.gain.setValueAtTime(0, now + offset)
-    gain.gain.linearRampToValueAtTime(0.25, now + offset + 0.01)
-    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.14)
-    oscillator.connect(gain)
-    gain.connect(ctx.destination)
-    oscillator.start(now + offset)
-    oscillator.stop(now + offset + 0.15)
-  }
+  const oscillator = ctx.createOscillator()
+  const gain = ctx.createGain()
+  oscillator.type = 'sine'
+  oscillator.frequency.value = frequency
+  gain.gain.setValueAtTime(0, now + offset)
+  gain.gain.linearRampToValueAtTime(peakGain, now + offset + 0.01)
+  gain.gain.exponentialRampToValueAtTime(0.001, now + offset + duration)
+  oscillator.connect(gain)
+  gain.connect(ctx.destination)
+  oscillator.start(now + offset)
+  oscillator.stop(now + offset + duration + 0.01)
+}
+
+/** Doble aviso corto (dos tonos ascendentes) al terminar el descanso o al llegar al objetivo
+ * de un ejercicio por tiempo (Fase 19). */
+export function playRestEndSound() {
+  playTone(880, 0, 0.14, 0.25)
+  playTone(1108, 0.16, 0.14, 0.25)
+}
+
+/** Tic sutil, uno por segundo, durante la cuenta atrás de preparación (Fase 22). */
+export function playPrepTickSound() {
+  playTone(660, 0, 0.08, 0.15)
+}
+
+/** Señal distinta (más brillante) al terminar la preparación y arrancar el cronómetro (Fase 22). */
+export function playPrepGoSound() {
+  playTone(1320, 0, 0.16, 0.28)
 }
