@@ -183,6 +183,27 @@ export function IconBell(props: IconProps) {
   )
 }
 
+export function IconGripVertical(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="9" cy="6" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="12" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="18" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="6" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="12" r="1.25" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="18" r="1.25" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+export function IconClose(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  )
+}
+
 export function IconSettings(props: IconProps) {
   return (
     <svg {...base} {...props}>

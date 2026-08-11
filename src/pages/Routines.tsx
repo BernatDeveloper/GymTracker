@@ -1,7 +1,10 @@
 import { Link, useNavigate } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useRoutines } from '../hooks/useRoutines'
 import { useActiveWorkout } from '../hooks/useActiveWorkout'
+import { useConfirm } from '../hooks/useConfirm'
 import { deleteRoutine, duplicateRoutine } from '../db/db'
+import { staggerContainer, staggerItem, listItemExit } from '../lib/motion'
 import { IconCopy, IconPencil, IconPlus, IconTrash } from '../components/icons'
 import type { Routine } from '../types/routine'
 
@@ -9,11 +12,22 @@ export function Routines() {
   const routines = useRoutines()
   const { session, startWorkout } = useActiveWorkout()
   const navigate = useNavigate()
+  const confirm = useConfirm()
 
   async function handleStart(routine: Routine) {
     if (session) return
     await startWorkout(routine)
     navigate('/entreno')
+  }
+
+  async function handleDelete(routine: Routine) {
+    const confirmed = await confirm({
+      title: 'Borrar rutina',
+      message: `¿Borrar la rutina "${routine.name}"? Esta acción no se puede deshacer.`,
+      confirmText: 'Borrar',
+      tone: 'destructive',
+    })
+    if (confirmed) await deleteRoutine(routine.id)
   }
 
   return (
@@ -50,9 +64,21 @@ export function Routines() {
         </p>
       )}
 
-      <ul className="flex flex-col gap-3">
-        {routines?.map((routine) => (
-          <li key={routine.id} className="rounded-2xl border border-border bg-surface p-4">
+      <motion.ul
+        variants={staggerContainer}
+        initial="hidden"
+        animate="show"
+        className="flex flex-col gap-3"
+      >
+        <AnimatePresence mode="popLayout">
+          {routines?.map((routine) => (
+            <motion.li
+              key={routine.id}
+              layout
+              variants={staggerItem}
+              exit={listItemExit}
+              className="rounded-2xl border border-border bg-surface p-4"
+            >
             <Link to={`/rutinas/${routine.id}/editar`} className="block">
               <p className="font-display text-2xl">{routine.name}</p>
               {routine.description && <p className="text-sm text-ink-muted">{routine.description}</p>}
@@ -71,38 +97,41 @@ export function Routines() {
               Empezar entreno
             </button>
 
-            <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
+            {/* Fase 20.1: en grid a partes iguales (nunca `ml-auto` + ancho de contenido) para
+                que los tres botones quepan siempre, y el texto se oculta bajo ~380px para que
+                "Borrar" no se corte en los móviles más estrechos. */}
+            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3">
               <Link
                 to={`/rutinas/${routine.id}/editar`}
-                className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+                aria-label="Editar rutina"
+                className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
               >
-                <IconPencil className="size-4" />
-                Editar
+                <IconPencil className="size-4 shrink-0" />
+                <span className="hidden min-[380px]:inline">Editar</span>
               </Link>
               <button
                 type="button"
                 onClick={() => duplicateRoutine(routine.id)}
-                className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+                aria-label="Duplicar rutina"
+                className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
               >
-                <IconCopy className="size-4" />
-                Duplicar
+                <IconCopy className="size-4 shrink-0" />
+                <span className="hidden min-[380px]:inline">Duplicar</span>
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (window.confirm(`¿Borrar la rutina "${routine.name}"? Esta acción no se puede deshacer.`)) {
-                    deleteRoutine(routine.id)
-                  }
-                }}
-                className="ml-auto flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+                onClick={() => handleDelete(routine)}
+                aria-label="Borrar rutina"
+                className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
               >
-                <IconTrash className="size-4" />
-                Borrar
+                <IconTrash className="size-4 shrink-0" />
+                <span className="hidden min-[380px]:inline">Borrar</span>
               </button>
             </div>
-          </li>
-        ))}
-      </ul>
+            </motion.li>
+          ))}
+        </AnimatePresence>
+      </motion.ul>
     </div>
   )
 }

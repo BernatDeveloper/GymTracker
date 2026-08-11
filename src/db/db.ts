@@ -23,9 +23,9 @@ export const SETTINGS_ID = 1
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   weightUnit: 'kg',
-  warmupEnabled: true,
+  warmupEnabled: false,
   warmupSets: 3,
-  progressionEnabled: true,
+  progressionEnabled: false,
   progressionIncrementKg: 2.5,
   weeklyGoal: 3,
   notifyRestEnd: true,
@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reminderTime: '18:00',
   streakNudgeEnabled: true,
   backupReminderDays: 14,
+  timePrepCountdownSeconds: 3,
 }
 
 /**
@@ -86,6 +87,10 @@ export const DEFAULT_SETTINGS: Settings = {
  * backup, PERSISTENCIA.md Fase 14). Mismo razonamiento de siempre: opcionales, sin índice, con
  * valor por defecto en `DEFAULT_SETTINGS` (salvo `lastBackupAt`, cuyo `undefined` significa
  * legítimamente "todavía no se ha hecho ninguna copia").
+ *
+ * Sin versión nueva — `settings` gana `timePrepCountdownSeconds` (cuenta atrás de preparación
+ * antes del cronómetro de un ejercicio por tiempo, MEJORAS-3.md Fase 22). Mismo razonamiento de
+ * siempre: opcional, sin índice, con valor por defecto (3 s) en `DEFAULT_SETTINGS`.
  */
 class GymTrackerDB extends Dexie {
   settings!: Table<SettingsRow, number>
@@ -244,6 +249,7 @@ export async function startWorkoutSession(routine: Routine) {
     exercises: routine.exercises.map((re) => ({
       exerciseId: re.exerciseId,
       order: re.order,
+      localId: crypto.randomUUID(),
       targetSets: re.targetSets,
       targetReps: re.targetReps,
       targetDurationSeconds: re.targetDurationSeconds,
@@ -314,6 +320,35 @@ export async function moveSessionExercise(sessionId: string, order: number, dire
 }
 
 /**
+ * Aplica de una vez el resultado de un arrastre (Fase 21.1) sobre el tramo de ejercicios
+ * PENDIENTES de la sesión: a diferencia de `moveSessionExercise` (pensado para los botones
+ * subir/bajar, un intercambio adyacente cada vez), esto escribe el orden final en una sola
+ * escritura al soltar, en vez de ir persistiendo cada cruce intermedio del gesto. Mismo candado
+ * de seguridad que los botones: solo reordena huecos sin series registradas, y solo entre ellos
+ * mismos (nunca desplaza a un ejercicio ya hecho, actual u omitido).
+ */
+export async function reorderSessionExercises(sessionId: string, orderedIds: number[]) {
+  await db.transaction('rw', db.sessions, async () => {
+    const session = await db.sessions.get(sessionId)
+    if (!session) return
+
+    const positions = orderedIds.map((order) => session.exercises.findIndex((e) => e.order === order))
+    if (positions.some((pos) => pos < 0 || session.exercises[pos].sets.length > 0)) return
+
+    const byOrder = new Map(session.exercises.map((e) => [e.order, e]))
+    const reordered = orderedIds.map((order) => byOrder.get(order))
+    if (reordered.some((e) => e == null)) return
+
+    const next = [...session.exercises]
+    ;[...positions].sort((a, b) => a - b).forEach((pos, i) => {
+      next[pos] = reordered[i]!
+    })
+    session.exercises = sanitizeSupersets(next.map((e, i) => ({ ...e, order: i })))
+    await db.sessions.put(session)
+  })
+}
+
+/**
  * Omite (o deshace omitir) un ejercicio de la sesión: deja de generar pasos del plan a partir
  * de ahora, pero las series que ya tuviera registradas se quedan en el historial tal cual.
  */
@@ -335,6 +370,7 @@ export async function addSessionExercise(sessionId: string, exercise: Exercise) 
     const entry: SessionExercise = {
       exerciseId: exercise.id,
       order: session.exercises.length,
+      localId: crypto.randomUUID(),
       targetSets: 3,
       targetReps: exercise.kind === 'reps' ? 10 : undefined,
       targetDurationSeconds: exercise.kind === 'time' ? 30 : undefined,
@@ -394,6 +430,7 @@ export async function substituteSessionExercise(
       const freshEntry: SessionExercise = {
         exerciseId: newExerciseId,
         order: current.order + 1,
+        localId: crypto.randomUUID(),
         targetSets: current.targetSets ?? 3,
         targetReps: newExercise.kind === 'reps' ? (current.targetReps ?? 10) : undefined,
         targetDurationSeconds: newExercise.kind === 'time' ? (current.targetDurationSeconds ?? 30) : undefined,
@@ -474,6 +511,81 @@ export async function recalculateRecordsForSession(sessionId: string): Promise<s
   }
 
   return improved
+}
+
+/**
+ * Recalcula desde cero el récord de un ejercicio a partir del historial ACTUAL, sin comparar
+ * con el caché existente (a diferencia de `recalculateRecordsForSession`, que solo puede
+ * mejorar porque siempre parte de sesiones ya existentes más la que se acaba de terminar). Se
+ * usa tras borrar historial (Fase 18): aquí el récord puede bajar o desaparecer, así que hay
+ * que sobrescribir sin más, o borrar la fila si ya no queda ninguna serie que lo sostenga.
+ */
+async function recalculateRecordForExercise(exerciseId: string) {
+  const exercise = await db.exercises.get(exerciseId)
+  if (!exercise) {
+    await db.records.delete(exerciseId)
+    return
+  }
+  const finishedSessions = await db.sessions.filter((s) => s.endTime !== undefined).toArray()
+  const best = computeBestForExercise(finishedSessions, exerciseId, exercise.kind)
+  const hasAnyBest = Object.values(best).some((value) => value != null)
+  if (hasAnyBest) {
+    await db.records.put({ exerciseId, ...best, achievedAt: Date.now() })
+  } else {
+    await db.records.delete(exerciseId)
+  }
+}
+
+/**
+ * Borra una sesión del historial y recalcula (Fase 18.1) los récords de los ejercicios que
+ * tocaba, para no dejar un PR "huérfano" apuntando a una sesión que ya no existe: si esa sesión
+ * sostenía el récord, el nuevo mejor puede bajar o desaparecer del todo.
+ */
+export async function deleteSession(sessionId: string) {
+  await db.transaction('rw', db.sessions, db.exercises, db.records, async () => {
+    const session = await db.sessions.get(sessionId)
+    if (!session) return
+    const touchedExerciseIds = new Set(
+      session.exercises.filter((e) => e.sets.some((s) => s.completed)).map((e) => e.exerciseId),
+    )
+    await db.sessions.delete(sessionId)
+    for (const exerciseId of touchedExerciseIds) {
+      await recalculateRecordForExercise(exerciseId)
+    }
+  })
+}
+
+/**
+ * "Eliminar" un récord (Fase 18.2) no puede significar borrar la fila sin más: en cuanto se
+ * complete otra serie de ese ejercicio (o se recalcule al finalizar cualquier entreno), volvería
+ * a aparecer con el mismo valor, porque el PR está cacheado a partir del historial, no es un dato
+ * independiente. Así que aquí "eliminar" recomputa esa marca desde las sesiones existentes: si
+ * el historial la sigue respaldando, reaparece igual (y de paso sirve para corregir un caché
+ * desincronizado); solo desaparece de verdad si ya no queda ninguna serie que la sostenga.
+ */
+export async function deleteRecord(exerciseId: string) {
+  await db.transaction('rw', db.sessions, db.exercises, db.records, async () => {
+    await recalculateRecordForExercise(exerciseId)
+  })
+}
+
+/**
+ * Reset de fábrica (Fase 18.4): vacía todas las tablas, vuelve a sembrar el catálogo base de
+ * ejercicios (igual que `on('populate')` en una instalación nueva) y deja `settings` sin fila
+ * propia, de forma que `useSettings()` cae a `DEFAULT_SETTINGS` igual que en una instalación
+ * nueva. Atómico: si algo falla a mitad, la base no queda a medio borrar.
+ */
+export async function resetAllData() {
+  await db.transaction('rw', db.settings, db.exercises, db.routines, db.sessions, db.records, async () => {
+    await Promise.all([
+      db.settings.clear(),
+      db.exercises.clear(),
+      db.routines.clear(),
+      db.sessions.clear(),
+      db.records.clear(),
+    ])
+    await db.exercises.bulkAdd(SEED_EXERCISES)
+  })
 }
 
 export async function exportBackup(): Promise<Backup> {

@@ -14,6 +14,13 @@ export interface SetLog {
 export interface SessionExercise {
   exerciseId: string
   order: number
+  /**
+   * Identidad estable para el panel del entreno en curso (Fase 21.1): `order` se reasigna según
+   * la posición en el array en cada reordenamiento, así que no sirve como identidad de arrastre
+   * de Framer Motion (con `order` como `key`, el elemento se remonta en vez de animarse).
+   * Opcional por compatibilidad con sesiones ya en curso creadas antes de esta fase.
+   */
+  localId?: string
   sets: SetLog[]
   /**
    * Snapshot de los objetivos en el momento de empezar el entreno (Fase 10, MEJORAS.md):

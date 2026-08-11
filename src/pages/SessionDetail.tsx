@@ -2,19 +2,35 @@ import { useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useSession } from '../hooks/useSession'
 import { useExercises } from '../hooks/useExercises'
+import { useConfirm } from '../hooks/useConfirm'
+import { deleteSession } from '../db/db'
 import { formatDate, formatDurationMinutes } from '../lib/format'
 import { describeSet, sessionDurationMinutes, sessionVolume } from '../lib/workoutStats'
-import { IconArrowLeft } from '../components/icons'
+import { IconArrowLeft, IconTrash } from '../components/icons'
 
 export function SessionDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const session = useSession(id)
+  const confirm = useConfirm()
   const allExercises = useExercises({ includeArchived: true })
   const exercisesById = useMemo(
     () => new Map((allExercises ?? []).map((exercise) => [exercise.id, exercise])),
     [allExercises],
   )
+
+  async function handleDelete() {
+    if (!session) return
+    const confirmed = await confirm({
+      title: 'Borrar entreno',
+      message: `¿Borrar "${session.routineName}" del ${formatDate(session.date)}? Esta acción no se puede deshacer. Si contenía algún récord, se recalculará a partir del resto de tu historial.`,
+      confirmText: 'Borrar',
+      tone: 'destructive',
+    })
+    if (!confirmed) return
+    await deleteSession(session.id)
+    navigate('/historial')
+  }
 
   if (!session) {
     return (
@@ -45,10 +61,18 @@ export function SessionDetail() {
         >
           <IconArrowLeft className="size-5" />
         </button>
-        <div>
+        <div className="flex-1">
           <p className="font-display text-2xl">{session.routineName}</p>
           <p className="text-sm text-ink-muted">{formatDate(session.date)}</p>
         </div>
+        <button
+          type="button"
+          onClick={handleDelete}
+          aria-label="Borrar entreno"
+          className="rounded-full p-2 text-ink-muted transition-colors hover:text-ink"
+        >
+          <IconTrash className="size-5" />
+        </button>
       </div>
 
       <div className="grid grid-cols-2 gap-3">

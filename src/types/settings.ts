@@ -36,4 +36,9 @@ export interface Settings {
    */
   lastBackupAt?: number
   backupReminderDays?: number
+  /**
+   * Cuenta atrás de preparación antes del cronómetro de un ejercicio por tiempo (Fase 22,
+   * MEJORAS-3.md), en segundos. 0 = desactivada (arranca directo al pulsar "Empezar"). Máximo 10.
+   */
+  timePrepCountdownSeconds?: number
 }

@@ -1,9 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useRecords } from '../hooks/useRecords'
 import { useExercises } from '../hooks/useExercises'
+import { useConfirm } from '../hooks/useConfirm'
+import { deleteRecord } from '../db/db'
 import { formatDate } from '../lib/format'
-import { IconTrophy } from '../components/icons'
+import { staggerContainer, staggerItem, listItemExit } from '../lib/motion'
+import { IconTrash, IconTrophy } from '../components/icons'
 import { FilterChip } from '../components/FilterChip'
 import type { Exercise } from '../types/exercise'
 import type { PersonalRecord } from '../types/record'
@@ -20,6 +24,18 @@ export function Records() {
   )
   const [sortMode, setSortMode] = useState<SortMode>('recent')
   const [exerciseFilter, setExerciseFilter] = useState<string>(ALL_EXERCISES)
+  const confirm = useConfirm()
+
+  async function handleDelete(exercise: Exercise) {
+    const confirmed = await confirm({
+      title: 'Eliminar récord',
+      message:
+        `Se recalculará la marca de "${exercise.name}" a partir de tu historial de entrenos: si sigue habiendo ` +
+        'series que la respalden, volverá a aparecer con el mismo valor; si no, desaparecerá.',
+      confirmText: 'Eliminar',
+    })
+    if (confirmed) await deleteRecord(exercise.id)
+  }
 
   const allRows = useMemo(() => {
     const withExercise = (records ?? [])
@@ -91,13 +107,17 @@ export function Records() {
         <p className="py-16 text-center text-sm text-ink-muted">Sin récords para este ejercicio.</p>
       )}
 
-      <ul className="flex flex-col gap-3">
-        {rows.map(({ record, exercise }) => (
-          <li key={record.exerciseId}>
-            <Link
-              to={`/ejercicios/${exercise.id}`}
-              className="flex items-start gap-3 rounded-2xl border border-border bg-surface p-4"
+      <motion.ul variants={staggerContainer} initial="hidden" animate="show" className="flex flex-col gap-3">
+        <AnimatePresence mode="popLayout">
+          {rows.map(({ record, exercise }) => (
+            <motion.li
+              key={record.exerciseId}
+              layout
+              variants={staggerItem}
+              exit={listItemExit}
+              className="rounded-2xl border border-border bg-surface p-4"
             >
+            <Link to={`/ejercicios/${exercise.id}`} className="flex items-start gap-3">
               <IconTrophy className="mt-0.5 size-6 shrink-0 text-accent" />
               <div className="flex-1">
                 <div className="flex items-center justify-between gap-2">
@@ -124,9 +144,21 @@ export function Records() {
                 </div>
               </div>
             </Link>
-          </li>
-        ))}
-      </ul>
+
+            <div className="mt-3 flex justify-end border-t border-border pt-3">
+              <button
+                type="button"
+                onClick={() => handleDelete(exercise)}
+                className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+              >
+                <IconTrash className="size-4" />
+                Eliminar
+              </button>
+            </div>
+            </motion.li>
+          ))}
+        </AnimatePresence>
+      </motion.ul>
     </div>
   )
 }

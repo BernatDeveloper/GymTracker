@@ -1,10 +1,13 @@
 import { useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useExercises } from '../hooks/useExercises'
 import { EXERCISE_KIND_LABELS, MUSCLE_GROUPS, MUSCLE_GROUP_LABELS } from '../lib/exerciseLabels'
 import { Sheet } from '../components/Sheet'
 import { ExerciseForm } from '../components/ExerciseForm'
 import { FilterChip } from '../components/FilterChip'
+import { useConfirm } from '../hooks/useConfirm'
 import { archiveExercise, findRoutinesUsingExercise, restoreExercise } from '../db/db'
+import { staggerContainer, staggerItem, listItemExit } from '../lib/motion'
 import type { Exercise, MuscleGroup } from '../types/exercise'
 
 export function Exercises() {
@@ -14,19 +17,28 @@ export function Exercises() {
   const [formTarget, setFormTarget] = useState<'create' | Exercise | null>(null)
   const exercises = useExercises({ search, muscleGroup, includeArchived: true })
   const visible = exercises?.filter((exercise) => exercise.isArchived === showArchived)
+  const confirm = useConfirm()
 
   async function handleArchive(exercise: Exercise) {
     const routines = await findRoutinesUsingExercise(exercise.id)
     if (routines.length > 0) {
       const names = routines.map((r) => r.name).join(', ')
-      const confirmed = window.confirm(
-        `"${exercise.name}" se usa en ${routines.length} rutina${routines.length === 1 ? '' : 's'} (${names}). ` +
+      const confirmed = await confirm({
+        title: 'Archivar ejercicio',
+        message:
+          `"${exercise.name}" se usa en ${routines.length} rutina${routines.length === 1 ? '' : 's'} (${names}). ` +
           'Si continúas, se archivará y se quitará de esas rutinas. ¿Continuar?',
-      )
+        confirmText: 'Archivar',
+      })
       if (!confirmed) return
       await archiveExercise(exercise.id, true)
     } else {
-      if (!window.confirm(`¿Archivar "${exercise.name}"? Dejará de aparecer al crear rutinas nuevas.`)) return
+      const confirmed = await confirm({
+        title: 'Archivar ejercicio',
+        message: `¿Archivar "${exercise.name}"? Dejará de aparecer al crear rutinas nuevas.`,
+        confirmText: 'Archivar',
+      })
+      if (!confirmed) return
       await archiveExercise(exercise.id, false)
     }
   }
@@ -80,14 +92,21 @@ export function Exercises() {
         {showArchived ? '← Ver catálogo activo' : 'Ver archivados'}
       </button>
 
-      <ul className="flex flex-col gap-2">
+      <motion.ul variants={staggerContainer} initial="hidden" animate="show" className="flex flex-col gap-2">
         {visible?.length === 0 && (
           <p className="py-10 text-center text-sm text-ink-muted">
             {showArchived ? 'No tienes ejercicios archivados.' : 'No hay ejercicios que coincidan con tu búsqueda.'}
           </p>
         )}
-        {visible?.map((exercise) => (
-          <li key={exercise.id} className="rounded-2xl border border-border bg-surface p-4">
+        <AnimatePresence mode="popLayout">
+          {visible?.map((exercise) => (
+            <motion.li
+              key={exercise.id}
+              layout
+              variants={staggerItem}
+              exit={listItemExit}
+              className="rounded-2xl border border-border bg-surface p-4"
+            >
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="font-medium">{exercise.name}</p>
@@ -130,9 +149,10 @@ export function Exercises() {
                 </>
               )}
             </div>
-          </li>
-        ))}
-      </ul>
+            </motion.li>
+          ))}
+        </AnimatePresence>
+      </motion.ul>
 
       <Sheet
         open={formTarget !== null}

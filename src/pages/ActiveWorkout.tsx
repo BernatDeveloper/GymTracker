@@ -1,18 +1,24 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useActiveWorkout } from '../hooks/useActiveWorkout'
 import { useExercises } from '../hooks/useExercises'
 import { useRestTimer } from '../hooks/useRestTimer'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { useSettings } from '../hooks/useSettings'
 import { useSessions } from '../hooks/useSessions'
+import { useConfirm } from '../hooks/useConfirm'
 import { computeWarmupSets } from '../lib/warmup'
 import { suggestProgression } from '../lib/progression'
+import { playPrepGoSound, playPrepTickSound, playRestEndSound } from '../lib/sound'
 import { IconList, IconTrophy } from '../components/icons'
 import { NumberField } from '../components/NumberField'
 import { WorkoutPlanSheet } from '../components/WorkoutPlanSheet'
 
 const REST_PRESETS = [60, 90, 120, 180]
+
+/** Fase 22: cronómetro de un ejercicio por tiempo, siempre en pausa hasta que el usuario lo arranca. */
+type TimeStage = 'idle' | 'prep' | 'running'
 
 export function ActiveWorkout() {
   const navigate = useNavigate()
@@ -32,6 +38,7 @@ export function ActiveWorkout() {
     finishWorkout,
   } = useActiveWorkout()
   useWakeLock(Boolean(session))
+  const confirm = useConfirm()
   const settings = useSettings()
   const finishedSessions = useSessions()
   const allExercises = useExercises({ includeArchived: true })
@@ -48,7 +55,8 @@ export function ActiveWorkout() {
 
   const { isResting, remainingSeconds: restRemaining } = useRestTimer(rest?.endsAt ?? null)
 
-  const sessionExercise = session?.exercises.find((exercise) => exercise.order === currentStep?.order)
+  const exercise = currentStep ? exercisesById.get(currentStep.exerciseId) : undefined
+  const sessionExercise = session?.exercises.find((e) => e.order === currentStep?.order)
   // El calentamiento (Fase 11) no debe rellenar el peso/reps de la serie efectiva: se ignora
   // para el autorrelleno, igual que ya se ignora para el conteo del plan.
   const workingSets = sessionExercise?.sets.filter((s) => !s.warmup) ?? []
@@ -57,25 +65,84 @@ export function ActiveWorkout() {
 
   const [weight, setWeight] = useState('')
   const [reps, setReps] = useState('')
-  const [duration, setDuration] = useState('')
+  // Cronómetro de los ejercicios por tiempo (Fase 19, arreglado en la Fase 22): estado
+  // TOTALMENTE independiente del descanso (`rest`, en el contexto), con su propio `Date.now()`.
+  // `currentStep` ya cambia al ejercicio de tiempo desde que EMPIEZA el descanso anterior (el
+  // set que lo dispara ya se registró), así que si este cronómetro arrancara solo al cambiar de
+  // paso, arrancaría de fondo durante el descanso y llegaría a la vista con tiempo ya corrido —
+  // exactamente el bug reportado. Por eso se queda en 'idle' hasta que el usuario pulsa "Empezar".
+  const [timeStage, setTimeStage] = useState<TimeStage>('idle')
+  const [prepStartedAt, setPrepStartedAt] = useState<number | null>(null)
   const [stopwatchStart, setStopwatchStart] = useState<number | null>(null)
+  const [timeTargetAlerted, setTimeTargetAlerted] = useState(false)
   const [planOpen, setPlanOpen] = useState(false)
   const [warmupDismissed, setWarmupDismissed] = useState(false)
+  const lastPrepTickRef = useRef<number | null>(null)
 
   useEffect(() => {
     if (!currentStep) return
     setWeight(previousSet?.weight != null ? String(previousSet.weight) : String(currentStep.targetWeight ?? ''))
     setReps(previousSet?.reps != null ? String(previousSet.reps) : String(currentStep.targetReps ?? ''))
-    setDuration(
-      previousSet?.durationSeconds != null
-        ? String(previousSet.durationSeconds)
-        : String(currentStep.targetDurationSeconds ?? ''),
-    )
+    // Nunca arranca solo: siempre 'idle' al entrar en un paso nuevo (o al salir/cancelar, ya que
+    // esto se dispara con cualquier cambio de serie/ejercicio), para no contaminar el siguiente.
+    setTimeStage('idle')
+    setPrepStartedAt(null)
     setStopwatchStart(null)
+    setTimeTargetAlerted(false)
     setWarmupDismissed(false)
+    lastPrepTickRef.current = null
     // Solo se re-ejecuta al avanzar de serie/ejercicio, no en cada cambio de `session`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentStep?.order, currentStep?.setNumber])
+
+  const prepTargetSeconds = settings.timePrepCountdownSeconds ?? 3
+  // `now` solo se refresca cada 250ms (más abajo), así que justo al capturar un `Date.now()`
+  // nuevo para `prepStartedAt`/`stopwatchStart`, `now` puede quedarse unos ms por detrás de él
+  // todavía — la resta daría negativo y `Math.floor` lo convertiría en -1 (un segundo de más en
+  // la cuenta atrás, o el cronómetro empezando en -1). Se recorta a 0 para evitarlo.
+  const prepElapsedSeconds =
+    prepStartedAt !== null ? Math.floor(Math.max(0, now - prepStartedAt) / 1000) : 0
+  const prepRemaining = timeStage === 'prep' ? Math.max(0, prepTargetSeconds - prepElapsedSeconds) : 0
+  const elapsedSeconds =
+    stopwatchStart !== null ? Math.floor(Math.max(0, now - stopwatchStart) / 1000) : 0
+
+  function startTimeExercise() {
+    if (prepTargetSeconds > 0) {
+      setTimeStage('prep')
+      setPrepStartedAt(Date.now())
+    } else {
+      setTimeStage('running')
+      setStopwatchStart(Date.now())
+      playPrepGoSound()
+      navigator.vibrate?.(60)
+    }
+  }
+
+  // Tic por segundo durante la preparación ("3… 2… 1…"), y señal distinta al arrancar de verdad.
+  useEffect(() => {
+    if (timeStage !== 'prep') return
+    if (prepRemaining === lastPrepTickRef.current) return
+    lastPrepTickRef.current = prepRemaining
+    if (prepRemaining > 0) {
+      playPrepTickSound()
+      return
+    }
+    setTimeStage('running')
+    setStopwatchStart(Date.now())
+    playPrepGoSound()
+    navigator.vibrate?.(60)
+  }, [timeStage, prepRemaining])
+
+  // Pitido + vibración al llegar al objetivo (Fase 19): mismo mecanismo que el fin del
+  // descanso, pero el cronómetro sigue corriendo — solo "Completar serie" lo detiene.
+  useEffect(() => {
+    if (stopwatchStart === null || timeTargetAlerted) return
+    const target = currentStep?.targetDurationSeconds
+    if (!target || elapsedSeconds < target) return
+    setTimeTargetAlerted(true)
+    playRestEndSound()
+    navigator.vibrate?.([200, 100, 200])
+  }, [elapsedSeconds, stopwatchStart, timeTargetAlerted, currentStep?.targetDurationSeconds])
 
   if (!session) {
     return (
@@ -94,7 +161,6 @@ export function ActiveWorkout() {
     )
   }
 
-  const exercise = currentStep ? exercisesById.get(currentStep.exerciseId) : undefined
   const elapsedMinutes = Math.floor((now - session.startTime) / 60000)
   const allDone = !currentStep
 
@@ -124,7 +190,9 @@ export function ActiveWorkout() {
     await completeSet({
       weight: exercise?.kind === 'reps' && weight !== '' ? Number(weight) : undefined,
       reps: exercise?.kind === 'reps' && reps !== '' ? Number(reps) : undefined,
-      durationSeconds: exercise?.kind === 'time' && duration !== '' ? Number(duration) : undefined,
+      // Duración real transcurrida, no la objetivo (Fase 19): el cronómetro sigue corriendo
+      // aunque se supere el objetivo, así que lo que se registra es lo que ha marcado el reloj.
+      durationSeconds: exercise?.kind === 'time' && stopwatchStart !== null ? elapsedSeconds : undefined,
     })
   }
 
@@ -133,7 +201,12 @@ export function ActiveWorkout() {
     const remaining = plan.length - completedCount
     if (
       remaining > 0 &&
-      !window.confirm(`Quedan ${remaining} series sin registrar. ¿Finalizar el entreno igualmente?`)
+      !(await confirm({
+        title: 'Finalizar entreno',
+        message: `Quedan ${remaining} series sin registrar. ¿Finalizar el entreno igualmente?`,
+        confirmText: 'Finalizar',
+        cancelText: 'Seguir entrenando',
+      }))
     ) {
       return
     }
@@ -307,7 +380,18 @@ export function ActiveWorkout() {
             </div>
           )}
 
-          <div className="flex flex-col gap-4 rounded-3xl border border-border bg-surface p-6">
+          {/* Transición al pasar de serie (Fase 21.3): la card entera cambia con una key ligada
+              a la serie/ejercicio actual, así que cada "Completar serie" dispara un fundido
+              breve en vez de refrescar de golpe. */}
+          <AnimatePresence mode="wait">
+          <motion.div
+            key={`${currentStep?.order}-${currentStep?.setNumber}`}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+            className="flex flex-col gap-4 rounded-3xl border border-border bg-surface p-4 min-[400px]:p-6"
+          >
           <div>
             {currentStep && currentStep.roundSize > 1 && (
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-accent">Superserie</p>
@@ -327,8 +411,10 @@ export function ActiveWorkout() {
             </p>
           </div>
 
+          {/* Debajo de ~380px, Peso/Reps se apilan a ancho completo en vez de compartir fila: a
+              dos columnas no cabían con margen (el − quedaba cortado/solapado). */}
           {exercise?.kind === 'reps' ? (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
               <NumberField
                 key="weight"
                 label="Peso"
@@ -346,43 +432,45 @@ export function ActiveWorkout() {
                 stepOptions={[1]}
               />
             </div>
+          ) : timeStage === 'idle' ? (
+            <div className="flex flex-col items-center gap-3 rounded-2xl bg-surface-2 p-6">
+              <span className="text-xs font-medium text-ink-muted">
+                {currentStep?.targetDurationSeconds ? `Objetivo: ${currentStep.targetDurationSeconds} s` : 'Cronómetro'}
+              </span>
+              <p className="font-display text-7xl tabular-nums text-ink">0s</p>
+              <button
+                type="button"
+                onClick={startTimeExercise}
+                className="rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink transition-transform active:scale-95"
+              >
+                Empezar
+              </button>
+            </div>
+          ) : timeStage === 'prep' ? (
+            <div className="flex flex-col items-center gap-1 rounded-2xl bg-surface-2 p-6">
+              <span className="text-xs font-medium text-ink-muted">Prepárate</span>
+              <AnimatePresence mode="wait">
+                <motion.p
+                  key={prepRemaining}
+                  initial={{ opacity: 0, scale: 1.3 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.15 }}
+                  className="font-display text-8xl tabular-nums text-accent"
+                >
+                  {prepRemaining}
+                </motion.p>
+              </AnimatePresence>
+            </div>
           ) : (
-            <div className="flex flex-col gap-3">
-              <NumberField
-                key="duration"
-                label="Duración"
-                suffix="s"
-                value={duration === '' ? undefined : Number(duration)}
-                onChange={(v) => setDuration(v == null ? '' : String(v))}
-                stepOptions={[5]}
-              />
-              <div className="flex items-center justify-center gap-3">
-                {stopwatchStart === null ? (
-                  <button
-                    type="button"
-                    onClick={() => setStopwatchStart(Date.now())}
-                    className="rounded-full border border-border px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-surface-2"
-                  >
-                    Iniciar cronómetro
-                  </button>
-                ) : (
-                  <>
-                    <p className="font-display text-4xl tabular-nums">
-                      {Math.floor((now - stopwatchStart) / 1000)}s
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDuration(String(Math.floor((now - stopwatchStart) / 1000)))
-                        setStopwatchStart(null)
-                      }}
-                      className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink"
-                    >
-                      Detener
-                    </button>
-                  </>
-                )}
-              </div>
+            <div className="flex flex-col items-center gap-1 rounded-2xl bg-surface-2 p-6">
+              <span className="text-xs font-medium text-ink-muted">
+                {currentStep?.targetDurationSeconds ? `Objetivo: ${currentStep.targetDurationSeconds} s` : 'Cronómetro'}
+              </span>
+              <p
+                className={`font-display text-7xl tabular-nums ${timeTargetAlerted ? 'text-accent' : 'text-ink'}`}
+              >
+                {elapsedSeconds}s
+              </p>
             </div>
           )}
 
@@ -393,7 +481,8 @@ export function ActiveWorkout() {
           >
             Completar serie
           </button>
-          </div>
+          </motion.div>
+          </AnimatePresence>
         </>
       )}
     </div>
