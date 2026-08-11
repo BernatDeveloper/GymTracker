@@ -390,7 +390,7 @@ export function ActiveWorkout() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
-            className="flex flex-col gap-4 rounded-3xl border border-border bg-surface p-6"
+            className="flex flex-col gap-4 rounded-3xl border border-border bg-surface p-4 min-[400px]:p-6"
           >
           <div>
             {currentStep && currentStep.roundSize > 1 && (
@@ -411,8 +411,10 @@ export function ActiveWorkout() {
             </p>
           </div>
 
+          {/* Debajo de ~380px, Peso/Reps se apilan a ancho completo en vez de compartir fila: a
+              dos columnas no cabían con margen (el − quedaba cortado/solapado). */}
           {exercise?.kind === 'reps' ? (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
               <NumberField
                 key="weight"
                 label="Peso"

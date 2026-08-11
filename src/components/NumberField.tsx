@@ -50,17 +50,21 @@ export function NumberField({ label, value, onChange, stepOptions, allowDecimal 
   }
 
   return (
-    <div className="flex flex-col items-center gap-2 rounded-2xl bg-surface-2 p-3">
+    // `min-w-0` (aquí y en el botón del valor): este componente vive en una grid de 2 columnas
+    // en el entreno (Peso/Reps) y, sin él, el ancho fijo del valor + los botones ± desbordaba la
+    // card en móviles estrechos (el − quedaba cortado/solapado). Con `flex-1 min-w-0` el valor
+    // se encoge para ceder sitio a los botones ± en vez de forzar overflow.
+    <div className="flex min-w-0 flex-col items-center gap-2 rounded-2xl bg-surface-2 p-2.5">
       <span className="text-xs font-medium text-ink-muted">{label}</span>
 
-      <div className="flex items-center gap-2">
+      <div className="flex w-full items-center gap-1.5">
         <StepButton onClick={() => adjust(-activeStep)} ariaLabel={`Restar ${activeStep}`}>
           −
         </StepButton>
         <button
           type="button"
           onClick={openKeypad}
-          className="min-w-[4.5rem] rounded-xl bg-canvas px-2 py-1 text-center font-display text-4xl tabular-nums text-ink"
+          className="min-w-0 flex-1 rounded-xl bg-canvas px-1 py-1 text-center font-display text-3xl tabular-nums text-ink"
         >
           {value ?? '–'}
         </button>
@@ -72,7 +76,7 @@ export function NumberField({ label, value, onChange, stepOptions, allowDecimal 
       {suffix && <span className="-mt-1 text-xs text-ink-muted">{suffix}</span>}
 
       {stepOptions.length > 1 && (
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap justify-center gap-1">
           {stepOptions.map((step) => (
             <button
               key={step}
@@ -119,7 +123,7 @@ function StepButton({
       type="button"
       onClick={onClick}
       aria-label={ariaLabel}
-      className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border text-xl font-semibold text-ink transition-colors hover:bg-surface active:scale-95"
+      className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border text-lg font-semibold text-ink transition-colors hover:bg-surface active:scale-95"
     >
       {children}
     </button>
