@@ -68,22 +68,14 @@ body {
   letter-spacing: 0.01em;
 }
 
-@keyframes sheet-in {
-  from {
-    transform: translateY(100%);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-.animate-sheet-in {
-  animation: sheet-in 220ms ease-out;
-}
-
+/* Fase 23: el bottom sheet (`Sheet.tsx`) lo anima `vaul` con estilos en línea (transform +
+   transition), no con clases CSS; aquí solo se apaga esa transición en línea cuando el usuario
+   pide menos movimiento, ya que `!important` en hoja de estilos gana al `style` en línea. */
 @media (prefers-reduced-motion: reduce) {
-  .animate-sheet-in {
-    animation: none;
+  [data-vaul-drawer],
+  [data-vaul-overlay] {
+    transition: none !important;
+    animation: none !important;
   }
 }
 
