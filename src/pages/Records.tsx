@@ -8,12 +8,10 @@ import { deleteRecord } from '../db/db'
 import { formatDate } from '../lib/format'
 import { staggerContainer, staggerItem, listItemExit } from '../lib/motion'
 import { IconTrash, IconTrophy } from '../components/icons'
-import { FilterChip } from '../components/FilterChip'
 import type { Exercise } from '../types/exercise'
 import type { PersonalRecord } from '../types/record'
 
 type SortMode = 'recent' | 'name'
-const ALL_EXERCISES = 'todos'
 
 export function Records() {
   const records = useRecords()
@@ -23,7 +21,7 @@ export function Records() {
     [allExercises],
   )
   const [sortMode, setSortMode] = useState<SortMode>('recent')
-  const [exerciseFilter, setExerciseFilter] = useState<string>(ALL_EXERCISES)
+  const [search, setSearch] = useState('')
   const confirm = useConfirm()
 
   async function handleDelete(exercise: Exercise) {
@@ -45,15 +43,15 @@ export function Records() {
   }, [records, exercisesById])
 
   const rows = useMemo(() => {
-    const filtered =
-      exerciseFilter === ALL_EXERCISES ? allRows : allRows.filter((row) => row.exercise.id === exerciseFilter)
+    const query = search.trim().toLowerCase()
+    const filtered = query === '' ? allRows : allRows.filter((row) => row.exercise.name.toLowerCase().includes(query))
 
     return [...filtered].sort((a, b) =>
       sortMode === 'recent'
         ? b.record.achievedAt - a.record.achievedAt
         : a.exercise.name.localeCompare(b.exercise.name, 'es'),
     )
-  }, [allRows, exerciseFilter, sortMode])
+  }, [allRows, search, sortMode])
 
   return (
     <div className="flex flex-col gap-4 py-6">
@@ -81,20 +79,14 @@ export function Records() {
       </div>
 
       {allRows.length > 1 && (
-        <div role="tablist" aria-label="Filtrar por ejercicio" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
-          <FilterChip active={exerciseFilter === ALL_EXERCISES} onClick={() => setExerciseFilter(ALL_EXERCISES)}>
-            Todos
-          </FilterChip>
-          {allRows.map(({ exercise }) => (
-            <FilterChip
-              key={exercise.id}
-              active={exerciseFilter === exercise.id}
-              onClick={() => setExerciseFilter(exercise.id)}
-            >
-              {exercise.name}
-            </FilterChip>
-          ))}
-        </div>
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          type="search"
+          placeholder="Buscar ejercicio…"
+          aria-label="Buscar ejercicio"
+          className="rounded-xl border border-border bg-surface px-3 py-2.5 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
+        />
       )}
 
       {allRows.length === 0 && (
@@ -104,7 +96,7 @@ export function Records() {
       )}
 
       {allRows.length > 0 && rows.length === 0 && (
-        <p className="py-16 text-center text-sm text-ink-muted">Sin récords para este ejercicio.</p>
+        <p className="py-16 text-center text-sm text-ink-muted">Sin récords que coincidan con tu búsqueda.</p>
       )}
 
       <motion.ul variants={staggerContainer} initial="hidden" animate="show" className="flex flex-col gap-3">

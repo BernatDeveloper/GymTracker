@@ -1,12 +1,15 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { ThemeToggle } from './ThemeToggle'
-import { IconDumbbell, IconHistory, IconHome, IconSettings, IconTrophy } from './icons'
+import { IconDumbbell, IconHistory, IconHome, IconList, IconSettings, IconTrophy } from './icons'
 import { useActiveWorkout } from '../hooks/useActiveWorkout'
 import { useWorkoutExitGuard } from '../hooks/useWorkoutExitGuard'
 
+// Fase 26.2: "Ejercicios" en la navegación principal para que consultar y gestionar el catálogo
+// no dependa de recordar que existe una tarjeta en Inicio.
 const NAV_ITEMS = [
   { to: '/', label: 'Inicio', Icon: IconHome, end: true },
   { to: '/rutinas', label: 'Rutinas', Icon: IconDumbbell, end: false },
+  { to: '/ejercicios', label: 'Ejercicios', Icon: IconList, end: false },
   { to: '/historial', label: 'Historial', Icon: IconHistory, end: false },
   { to: '/prs', label: 'PRs', Icon: IconTrophy, end: false },
 ] as const

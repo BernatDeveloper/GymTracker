@@ -7,7 +7,9 @@ import type { Exercise, ExerciseKind, MuscleGroup } from '../types/exercise'
 interface ExerciseFormProps {
   /** Si se pasa, el formulario edita este ejercicio en vez de crear uno nuevo. */
   exercise?: Exercise
-  onSaved: () => void
+  /** Recibe el ejercicio creado/editado, para que quien abrió el formulario pueda usarlo al momento
+   * (p. ej. seleccionarlo directamente desde el buscador de ejercicios, Fase 26.2). */
+  onSaved: (exercise: Exercise) => void
 }
 
 export function ExerciseForm({ exercise, onSaved }: ExerciseFormProps) {
@@ -31,18 +33,25 @@ export function ExerciseForm({ exercise, onSaved }: ExerciseFormProps) {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
+    // React repropaga los eventos de un portal por el árbol de componentes, no por el del DOM
+    // (Fase 26.2): este formulario puede vivir dentro de `ExercisePickerSheet`, que a su vez
+    // puede estar anidado en el `<form>` de "Nueva rutina". Sin cortar la propagación aquí, este
+    // submit también dispara el `onSubmit` de ese formulario exterior y guarda la rutina a medias.
+    event.stopPropagation()
     const trimmedName = name.trim()
     if (!trimmedName) return
 
     setSubmitting(true)
     const input = { name: trimmedName, muscleGroup, kind, notes: notes.trim() || undefined, isBodyweight }
+    let saved: Exercise
     if (exercise) {
       await updateExercise(exercise.id, input)
+      saved = { ...exercise, ...input, isCustom: true }
     } else {
-      await createExercise(input)
+      saved = await createExercise(input)
     }
     setSubmitting(false)
-    onSaved()
+    onSaved(saved)
   }
 
   return (

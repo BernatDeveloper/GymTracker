@@ -3,6 +3,8 @@ import { useExercises } from '../hooks/useExercises'
 import { MUSCLE_GROUP_LABELS, MUSCLE_GROUPS } from '../lib/exerciseLabels'
 import { FilterChip } from './FilterChip'
 import { Sheet } from './Sheet'
+import { ExerciseForm } from './ExerciseForm'
+import { IconPlus } from './icons'
 import type { Exercise, MuscleGroup } from '../types/exercise'
 
 interface ExercisePickerSheetProps {
@@ -14,7 +16,15 @@ interface ExercisePickerSheetProps {
 export function ExercisePickerSheet({ open, onClose, onSelect }: ExercisePickerSheetProps) {
   const [search, setSearch] = useState('')
   const [muscleGroup, setMuscleGroup] = useState<MuscleGroup | 'todos'>('todos')
+  const [creating, setCreating] = useState(false)
   const exercises = useExercises({ search, muscleGroup })
+
+  // Fase 26.2: si el ejercicio que buscas no existe, créalo aquí mismo y queda seleccionado al
+  // momento, sin salir de "crear rutina" / "añadir ejercicio" y perder lo que llevabas hecho.
+  function handleCreated(exercise: Exercise) {
+    setCreating(false)
+    onSelect(exercise)
+  }
 
   return (
     <Sheet open={open} onClose={onClose} title="Añadir ejercicio">
@@ -47,6 +57,15 @@ export function ExercisePickerSheet({ open, onClose, onSelect }: ExercisePickerS
           ))}
         </div>
 
+        <button
+          type="button"
+          onClick={() => setCreating(true)}
+          className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-2.5 text-sm font-semibold text-ink-muted transition-colors hover:text-ink"
+        >
+          <IconPlus className="size-4" />
+          Crear ejercicio nuevo
+        </button>
+
         <ul className="flex max-h-[45vh] flex-col gap-2 overflow-y-auto">
           {exercises?.length === 0 && (
             <p className="py-8 text-center text-sm text-ink-muted">Sin resultados.</p>
@@ -67,6 +86,10 @@ export function ExercisePickerSheet({ open, onClose, onSelect }: ExercisePickerS
           ))}
         </ul>
       </div>
+
+      <Sheet open={creating} onClose={() => setCreating(false)} title="Nuevo ejercicio">
+        {creating && <ExerciseForm onSaved={handleCreated} />}
+      </Sheet>
     </Sheet>
   )
 }
