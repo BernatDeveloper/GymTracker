@@ -11,6 +11,7 @@ import {
 } from '../db/db'
 import { useSettings } from '../hooks/useSettings'
 import { useLatestBodyWeight } from '../hooks/useBodyWeight'
+import { useSessions } from '../hooks/useSessions'
 import { useConfirm } from '../hooks/useConfirm'
 import {
   getNotificationPermission,
@@ -19,6 +20,7 @@ import {
   type NotificationPermissionState,
 } from '../lib/notifications'
 import { getStorageStatus, requestPersistentStorage, type StorageStatus } from '../lib/persistStorage'
+import { computeWeeklyStreak } from '../lib/streaks'
 import { backupFilename, exportBackupNow } from '../lib/backupExport'
 import { canShareJsonFile, shareJsonFile } from '../lib/fileExport'
 import { formatBytes, formatRelativeDays } from '../lib/format'
@@ -65,6 +67,7 @@ export function Settings() {
   const latestBodyWeight = useLatestBodyWeight()
   const [bodyWeightDraft, setBodyWeightDraft] = useState<number | undefined>(undefined)
   const [bodyWeightSaved, setBodyWeightSaved] = useState(false)
+  const sessions = useSessions()
 
   useEffect(() => {
     void refreshStorageStatus()
@@ -130,6 +133,50 @@ export function Settings() {
     await showTestNotification()
     setTestSent(true)
     setTimeout(() => setTestSent(false), 3000)
+  }
+
+  /**
+   * Cambiar el objetivo semanal pide confirmación (Fase 27): al bajarlo, para no renunciar a la
+   * exigencia sin querer; al subirlo, para no comprometerse de más de un toque accidental — y,
+   * cuando de verdad haría que la racha actual dejara de contar (`computeWeeklyStreak` exige
+   * `weeklyGoal` sesiones/semana, así que solo SUBIR el objetivo puede tirar semanas ya válidas
+   * por debajo del nuevo umbral), lo dice explícitamente en vez de solo la confirmación genérica.
+   * Si el valor no cambia de verdad (ya está en el límite min/max), no se pregunta nada.
+   */
+  async function handleWeeklyGoalChange(direction: -1 | 1) {
+    const current = settings.weeklyGoal ?? 3
+    const next =
+      direction === -1 ? Math.max(WEEKLY_GOAL_MIN, current - 1) : Math.min(WEEKLY_GOAL_MAX, current + 1)
+    if (next === current) return
+
+    const dayWord = (n: number) => `día${n === 1 ? '' : 's'}`
+    const weekWord = (n: number) => `semana${n === 1 ? '' : 's'}`
+    const streak = sessions ? computeWeeklyStreak(sessions, current) : 0
+
+    if (direction === -1) {
+      const confirmed = await confirm({
+        title: 'Reducir objetivo semanal',
+        message:
+          streak > 0
+            ? `Vas a bajar tu objetivo a ${next} ${dayWord(next)} por semana. No pierdes tu racha de ${streak} ${weekWord(streak)} al bajarlo, pero asegúrate de que es lo que quieres.`
+            : `¿Seguro que quieres bajar tu objetivo a ${next} ${dayWord(next)} por semana?`,
+        confirmText: 'Bajar objetivo',
+      })
+      if (!confirmed) return
+    } else {
+      const streakAfter = sessions ? computeWeeklyStreak(sessions, next) : 0
+      const breaksStreak = streak > 0 && streakAfter < streak
+      const confirmed = await confirm({
+        title: 'Subir objetivo semanal',
+        message: breaksStreak
+          ? `¿Seguro? Vas a subir tu objetivo a ${next} ${dayWord(next)}. Con el nuevo objetivo dejarías de contar tu racha actual de ${streak} ${weekWord(streak)}.`
+          : `¿Seguro? Vas a subir tu objetivo a ${next} ${dayWord(next)}.`,
+        confirmText: 'Subir objetivo',
+      })
+      if (!confirmed) return
+    }
+
+    await updateSettings({ weeklyGoal: next })
   }
 
   function toggleReminderDay(day: number) {
@@ -249,9 +296,7 @@ export function Settings() {
             <button
               type="button"
               aria-label="Menos entrenos por semana"
-              onClick={() =>
-                updateSettings({ weeklyGoal: Math.max(WEEKLY_GOAL_MIN, (settings.weeklyGoal ?? 3) - 1) })
-              }
+              onClick={() => handleWeeklyGoalChange(-1)}
               className="flex size-8 items-center justify-center rounded-full border border-border text-ink"
             >
               −
@@ -260,9 +305,7 @@ export function Settings() {
             <button
               type="button"
               aria-label="Más entrenos por semana"
-              onClick={() =>
-                updateSettings({ weeklyGoal: Math.min(WEEKLY_GOAL_MAX, (settings.weeklyGoal ?? 3) + 1) })
-              }
+              onClick={() => handleWeeklyGoalChange(1)}
               className="flex size-8 items-center justify-center rounded-full border border-border text-ink"
             >
               +
