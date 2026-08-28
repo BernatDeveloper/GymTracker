@@ -57,7 +57,7 @@ export function History() {
             <div
               role="tablist"
               aria-label="Filtrar por rutina"
-              className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1"
+              className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
             >
               <FilterChip active={routineFilter === ALL_ROUTINES} onClick={() => setRoutineFilter(ALL_ROUTINES)}>
                 Todas

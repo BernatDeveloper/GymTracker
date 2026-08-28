@@ -114,6 +114,12 @@ export const DEFAULT_SETTINGS: Settings = {
  *
  * Sin versión nueva — `sessions` gana `unlockedAchievementIds` (Fase 28.2): opcional, sin
  * índice, mismo patrón que `prExerciseIds` (Fase 12.1).
+ *
+ * v9 — el seed de ejercicios se pone al día (MEJORAS-6.md Fase 31.6): "Zancadas" pasa a usar
+ *      peso corporal y se añade "Flexiones" (no existía). No cambia ningún índice — `.stores({})`
+ *      solo para poder colgar el `.upgrade()` — pero SÍ hace falta migración: `SEED_EXERCISES`
+ *      solo siembra una base de datos nueva (`db.on('populate')`), así que quien ya tuviera la
+ *      app instalada no vería estos cambios sin tocar sus filas ya existentes a mano.
  */
 class GymTrackerDB extends Dexie {
   settings!: Table<SettingsRow, number>
@@ -169,6 +175,31 @@ class GymTrackerDB extends Dexie {
     this.version(8).stores({
       achievementUnlocks: 'id',
     })
+    this.version(9)
+      .stores({})
+      .upgrade(async (tx) => {
+        // "Zancadas" pasa a usar peso corporal en el seed (Fase 31.6) — solo si nadie la ha
+        // editado ya (`isCustom`): a partir de ahí es la variante del usuario, no la de fábrica,
+        // y no le pisamos la elección.
+        const zancadas = await tx.table('exercises').get('zancadas')
+        if (zancadas && !zancadas.isCustom) {
+          await tx.table('exercises').update('zancadas', { isBodyweight: true })
+        }
+        // "Flexiones" es un ejercicio nuevo en el seed (no existía antes de esta fase): se añade
+        // también a quien ya tuviera la app instalada, igual que el resto del catálogo semilla.
+        const flexiones = await tx.table('exercises').get('flexiones')
+        if (!flexiones) {
+          await tx.table('exercises').add({
+            id: 'flexiones',
+            name: 'Flexiones',
+            muscleGroup: 'pecho',
+            kind: 'reps',
+            isCustom: false,
+            isArchived: false,
+            isBodyweight: true,
+          })
+        }
+      })
 
     // Se dispara una única vez, cuando la base de datos se crea por primera vez
     // (a diferencia de comprobar `count() === 0` desde React, esto no tiene condición

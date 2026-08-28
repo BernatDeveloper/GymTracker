@@ -22,7 +22,7 @@ export function Achievements() {
             tab === 'records' ? 'border-accent bg-accent text-accent-ink' : 'border-border text-ink-muted'
           }`}
         >
-          Récords
+          PRs
         </button>
         <button
           type="button"

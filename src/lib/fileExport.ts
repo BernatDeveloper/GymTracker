@@ -57,3 +57,34 @@ export async function shareJsonFile(
 ): Promise<void> {
   await navigator.share({ files: [toShareableTextFile(json, filename)], title })
 }
+
+export type ShareOrDownloadResult = 'shared' | 'downloaded' | 'cancelled' | 'error'
+
+/**
+ * Comparte el JSON o, si no se puede, lo descarga — nunca las dos cosas (Fase 31.5: en
+ * escritorio el archivo se descargaba dos veces). `canShareJsonFile` se comprueba una sola vez y
+ * decide una única vía; si compartir falla por algo que no sea el usuario cerrando la hoja, NO
+ * se encadena una descarga de repuesto — más vale un aviso de error claro que arriesgarse a una
+ * segunda acción de guardado por el mismo clic.
+ */
+export async function shareOrDownloadJsonFile(
+  json: string,
+  filename: string,
+  title: string,
+): Promise<ShareOrDownloadResult> {
+  if (canShareJsonFile(json, filename)) {
+    try {
+      await shareJsonFile(json, filename, title)
+      return 'shared'
+    } catch (error) {
+      return error instanceof DOMException && error.name === 'AbortError' ? 'cancelled' : 'error'
+    }
+  }
+
+  try {
+    const saved = await saveJsonFile(json, filename)
+    return saved ? 'downloaded' : 'cancelled'
+  } catch {
+    return 'error'
+  }
+}

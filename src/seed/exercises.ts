@@ -48,6 +48,15 @@ export const SEED_EXERCISES: Exercise[] = [
     isArchived: false,
     isBodyweight: false,
   },
+  {
+    id: 'flexiones',
+    name: 'Flexiones',
+    muscleGroup: 'pecho',
+    kind: 'reps',
+    isCustom: false,
+    isArchived: false,
+    isBodyweight: true,
+  },
 
   // Espalda
   {
@@ -122,7 +131,7 @@ export const SEED_EXERCISES: Exercise[] = [
     kind: 'reps',
     isCustom: false,
     isArchived: false,
-    isBodyweight: false,
+    isBodyweight: true,
   },
   {
     id: 'peso-muerto-rumano',

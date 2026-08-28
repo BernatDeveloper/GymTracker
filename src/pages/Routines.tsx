@@ -5,14 +5,16 @@ import { useRoutines } from '../hooks/useRoutines'
 import { useActiveWorkout } from '../hooks/useActiveWorkout'
 import { useConfirm } from '../hooks/useConfirm'
 import { deleteRoutine, duplicateRoutine, exportRoutineShare } from '../db/db'
-import { canShareJsonFile, saveJsonFile, shareJsonFile } from '../lib/fileExport'
+import { shareOrDownloadJsonFile } from '../lib/fileExport'
 import { slugify } from '../lib/slug'
 import { staggerContainer, staggerItem, listItemExit } from '../lib/motion'
-import { IconCopy, IconPencil, IconPlus, IconShare, IconTrash, IconUpload } from '../components/icons'
+import { IconCopy, IconDownload, IconPencil, IconPlus, IconShare, IconTrash, IconUpload } from '../components/icons'
 import type { Routine } from '../types/routine'
 
-function routineShareFilename(routine: Routine) {
-  return `gymtracker-rutina-${slugify(routine.name, 'rutina')}-${new Date().toISOString().slice(0, 10)}.json`
+const ALL_ROUTINES_ID = 'all'
+
+function routineShareFilename(label: string) {
+  return `gymtracker-rutina-${slugify(label, 'rutina')}-${new Date().toISOString().slice(0, 10)}.json`
 }
 
 export function Routines() {
@@ -20,6 +22,8 @@ export function Routines() {
   const { session, startWorkout } = useActiveWorkout()
   const navigate = useNavigate()
   const confirm = useConfirm()
+  // Fase 31.5: también sirve de guarda contra reentradas — mientras haya un id aquí, los botones
+  // de compartir están `disabled`, así que solo puede haber una exportación en curso a la vez.
   const [sharingId, setSharingId] = useState<string | null>(null)
 
   async function handleStart(routine: Routine) {
@@ -39,20 +43,25 @@ export function Routines() {
   }
 
   async function handleShare(routine: Routine) {
+    if (sharingId) return
     setSharingId(routine.id)
     try {
       const share = await exportRoutineShare([routine.id])
       const json = JSON.stringify(share, null, 2)
-      const filename = routineShareFilename(routine)
-      if (canShareJsonFile(json, filename)) {
-        try {
-          await shareJsonFile(json, filename, `Rutina de GymTracker — ${routine.name}`)
-        } catch (error) {
-          if (!(error instanceof DOMException && error.name === 'AbortError')) throw error
-        }
-      } else {
-        await saveJsonFile(json, filename)
-      }
+      await shareOrDownloadJsonFile(json, routineShareFilename(routine.name), `Rutina de GymTracker — ${routine.name}`)
+    } finally {
+      setSharingId(null)
+    }
+  }
+
+  /** Fase 31.2: mismo formato y lógica que compartir una rutina — solo cambia qué ids se exportan. */
+  async function handleShareAll() {
+    if (sharingId || !routines || routines.length === 0) return
+    setSharingId(ALL_ROUTINES_ID)
+    try {
+      const share = await exportRoutineShare(routines.map((routine) => routine.id))
+      const json = JSON.stringify(share, null, 2)
+      await shareOrDownloadJsonFile(json, routineShareFilename('todas'), 'Rutinas de GymTracker')
     } finally {
       setSharingId(null)
     }
@@ -62,23 +71,36 @@ export function Routines() {
     <div className="flex flex-col gap-4 py-6">
       <div className="flex items-center justify-between gap-3">
         <p className="font-display text-3xl">Rutinas</p>
-        <div className="flex shrink-0 items-center gap-2">
-          <Link
-            to="/rutinas/importar"
-            aria-label="Importar rutinas"
-            title="Importar rutinas"
-            className="rounded-full border border-border p-2.5 text-ink-muted transition-colors hover:text-ink"
+        <Link
+          to="/rutinas/nueva"
+          className="flex shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition-transform active:scale-95"
+        >
+          <IconPlus className="size-4" />
+          Nueva
+        </Link>
+      </div>
+
+      {/* Fase 31.1: texto explícito ("Importar rutinas" a secas no se entendía como icono solo) —
+          traer rutinas de otro usuario/archivo, no crear una nueva. */}
+      <div className="flex gap-2">
+        <Link
+          to="/rutinas/importar"
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+        >
+          <IconUpload className="size-4 shrink-0" />
+          Importar rutinas
+        </Link>
+        {routines && routines.length > 0 && (
+          <button
+            type="button"
+            onClick={handleShareAll}
+            disabled={sharingId === ALL_ROUTINES_ID}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-medium text-ink-muted transition-colors hover:text-ink disabled:opacity-40"
           >
-            <IconUpload className="size-4" />
-          </Link>
-          <Link
-            to="/rutinas/nueva"
-            className="flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition-transform active:scale-95"
-          >
-            <IconPlus className="size-4" />
-            Nueva
-          </Link>
-        </div>
+            <IconDownload className="size-4 shrink-0" />
+            {sharingId === ALL_ROUTINES_ID ? 'Exportando…' : 'Exportar todas'}
+          </button>
+        )}
       </div>
 
       {session && (
@@ -135,10 +157,11 @@ export function Routines() {
               Empezar entreno
             </button>
 
-            {/* Fase 20.1/30.1: en grid a partes iguales (nunca `ml-auto` + ancho de contenido).
-                Con 4 acciones, en dos filas de 2 bajo ~420px en vez de apretarlas en una sola
-                fila (el texto ya no cabría); a partir de ahí, una sola fila de 4. */}
-            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 min-[420px]:grid-cols-4">
+            {/* Fase 20.1/30.1/31.9: en grid a partes iguales (nunca `ml-auto` + ancho de
+                contenido). Con 4 acciones, en dos filas de 2 hasta que haya sitio de sobra para
+                una sola fila (probado visualmente 320-540px: a 420px ya cabían, pero muy justo —
+                480px deja margen real y evita que se amontonen antes de reorganizarse). */}
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 min-[480px]:grid-cols-4">
               <Link
                 to={`/rutinas/${routine.id}/editar`}
                 aria-label="Editar rutina"

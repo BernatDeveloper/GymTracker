@@ -26,7 +26,6 @@ import { canShareJsonFile, shareJsonFile } from '../lib/fileExport'
 import { formatBytes, formatRelativeDays } from '../lib/format'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { Switch } from '../components/Switch'
-import { NumberField } from '../components/NumberField'
 import { IconBell, IconDownload, IconShare, IconTrash, IconUpload } from '../components/icons'
 
 type Status = { kind: 'idle' } | { kind: 'success'; message: string } | { kind: 'error'; message: string }
@@ -314,26 +313,35 @@ export function Settings() {
         </div>
       </section>
 
+      {/* Fase 31.4: control propio en vez del teclado numérico del entreno (NumberField) — ese
+          está pensado para su tarjeta compacta de dos columnas en la sesión en vivo, no para ir
+          suelto junto a un botón "Guardar"; aquí desentonaba (± y pasos descolocados). */}
       <section className="rounded-2xl border border-border bg-surface p-4">
         <p className="font-medium">Peso corporal</p>
         <p className="text-sm text-ink-muted">
           Se usa como carga base en los ejercicios de peso corporal (dominadas, fondos…). Cada
           actualización queda en el historial.
         </p>
-        <div className="mt-3 flex items-end gap-2">
-          <NumberField
-            label="Peso corporal"
-            suffix="kg"
-            value={bodyWeightDraft}
-            onChange={setBodyWeightDraft}
-            stepOptions={[0.5, 1, 5]}
-            allowDecimal
-          />
+        <div className="mt-3 flex items-center gap-2">
+          <div className="flex flex-1 items-center gap-2 rounded-xl border border-border bg-canvas px-3 py-2.5 focus-within:outline-2 focus-within:outline-accent">
+            <input
+              type="number"
+              inputMode="decimal"
+              step="0.1"
+              min="0"
+              value={bodyWeightDraft ?? ''}
+              onChange={(event) => setBodyWeightDraft(event.target.value === '' ? undefined : Number(event.target.value))}
+              placeholder="0"
+              aria-label="Peso corporal"
+              className="w-full min-w-0 bg-transparent text-ink tabular-nums outline-none"
+            />
+            <span className="shrink-0 text-sm text-ink-muted">kg</span>
+          </div>
           <button
             type="button"
             onClick={handleSaveBodyWeight}
             disabled={bodyWeightDraft == null || bodyWeightDraft <= 0 || bodyWeightDraft === latestBodyWeight?.weight}
-            className="h-fit shrink-0 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-50"
+            className="shrink-0 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-50"
           >
             {bodyWeightSaved ? 'Guardado' : 'Guardar'}
           </button>

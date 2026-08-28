@@ -11,9 +11,7 @@ import { IconTrash, IconTrophy } from './icons'
 import type { Exercise } from '../types/exercise'
 import type { PersonalRecord } from '../types/record'
 
-type SortMode = 'recent' | 'name'
-
-/** Sección "Récords" de la pestaña Logros (Fase 28.1: antes era la página entera de `/prs`). */
+/** Sección "PRs" de la pestaña Logros (Fase 28.1: antes era la página entera de `/prs`). */
 export function RecordsSection() {
   const records = useRecords()
   const allExercises = useExercises({ includeArchived: true })
@@ -21,7 +19,6 @@ export function RecordsSection() {
     () => new Map((allExercises ?? []).map((exercise) => [exercise.id, exercise])),
     [allExercises],
   )
-  const [sortMode, setSortMode] = useState<SortMode>('recent')
   const [search, setSearch] = useState('')
   const confirm = useConfirm()
 
@@ -46,37 +43,13 @@ export function RecordsSection() {
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase()
     const filtered = query === '' ? allRows : allRows.filter((row) => row.exercise.name.toLowerCase().includes(query))
-
-    return [...filtered].sort((a, b) =>
-      sortMode === 'recent'
-        ? b.record.achievedAt - a.record.achievedAt
-        : a.exercise.name.localeCompare(b.exercise.name, 'es'),
-    )
-  }, [allRows, search, sortMode])
+    // Ya vienen ordenados por nombre desde `allRows`; sin filtro de orden (Fase 31.3), el buscador
+    // de la Fase 26.1 cubre de sobra encontrar uno concreto.
+    return filtered
+  }, [allRows, search])
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => setSortMode('recent')}
-          className={`flex-1 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${
-            sortMode === 'recent' ? 'border-accent bg-accent text-accent-ink' : 'border-border text-ink-muted'
-          }`}
-        >
-          Más recientes
-        </button>
-        <button
-          type="button"
-          onClick={() => setSortMode('name')}
-          className={`flex-1 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${
-            sortMode === 'name' ? 'border-accent bg-accent text-accent-ink' : 'border-border text-ink-muted'
-          }`}
-        >
-          Por nombre
-        </button>
-      </div>
-
       {allRows.length > 1 && (
         <input
           value={search}

@@ -114,22 +114,10 @@ export function Home() {
         </motion.div>
       )}
 
+      {/* Fase 31.7: la tarjeta "Librería de ejercicios" que iba aquí es redundante desde que
+          "Ejercicios" vive en la navegación principal (Fase 26.2) — se quita sin más, sin hueco
+          que rellenar: el resto de tarjetas ya llenan la Home con normalidad. */}
       <BackupReminder />
-
-      <motion.div variants={staggerItem}>
-        <Link
-          to="/ejercicios"
-          className="flex items-center justify-between rounded-2xl border border-border bg-surface p-4"
-        >
-          <div>
-            <p className="font-medium">Librería de ejercicios</p>
-            <p className="text-sm text-ink-muted">Consulta el catálogo o crea uno personalizado</p>
-          </div>
-          <span aria-hidden="true" className="text-accent">
-            →
-          </span>
-        </Link>
-      </motion.div>
     </motion.div>
   )
 }
