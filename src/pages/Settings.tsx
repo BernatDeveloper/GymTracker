@@ -17,7 +17,8 @@ import {
   type NotificationPermissionState,
 } from '../lib/notifications'
 import { getStorageStatus, requestPersistentStorage, type StorageStatus } from '../lib/persistStorage'
-import { canShareJsonFile, saveJsonFile, shareJsonFile } from '../lib/fileExport'
+import { backupFilename, exportBackupNow } from '../lib/backupExport'
+import { canShareJsonFile, shareJsonFile } from '../lib/fileExport'
 import { formatBytes, formatRelativeDays } from '../lib/format'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { Switch } from '../components/Switch'
@@ -36,10 +37,6 @@ const BACKUP_REMINDER_MIN_DAYS = 3
 const BACKUP_REMINDER_MAX_DAYS = 60
 const TIME_PREP_MIN = 0
 const TIME_PREP_MAX = 10
-
-function backupFilename() {
-  return `gymtracker-backup-${new Date().toISOString().slice(0, 10)}.json`
-}
 
 const REMINDER_DAY_OPTIONS: { value: number; label: string }[] = [
   { value: 1, label: 'L' },
@@ -126,10 +123,8 @@ export function Settings() {
   }
 
   async function handleExport() {
-    const json = await buildBackupJson()
-    const saved = await saveJsonFile(json, backupFilename())
+    const saved = await exportBackupNow()
     if (!saved) return // el usuario canceló el diálogo de guardado
-    await markBackupCompleted()
     setStatus({ kind: 'success', message: 'Datos exportados.' })
   }
 
@@ -583,7 +578,10 @@ export function Settings() {
           <input
             ref={fileInputRef}
             type="file"
-            accept="application/json"
+            // La copia compartida (Fase 24.2) llega como `.txt`/`text/plain` porque Chromium no
+            // deja compartir `application/json`; el selector debe admitir ambos para poder
+            // reimportar tanto un backup descargado como uno recibido por Drive/correo/WhatsApp.
+            accept="application/json,.json,text/plain,.txt"
             className="hidden"
             onChange={handleFileChange}
           />

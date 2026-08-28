@@ -30,15 +30,29 @@ export async function saveJsonFile(json: string, filename: string): Promise<bool
   return true
 }
 
-function toJsonFile(json: string, filename: string): File {
-  return new File([json], filename, { type: 'application/json' })
+/**
+ * Chromium solo deja compartir ficheros cuya extensión/MIME estén en su lista de tipos
+ * "seguros" (imágenes, audio, vídeo, pdf y unos pocos `text/*` — `.txt`/`text/plain` sí están,
+ * `.json`/`application/json` NO). Si se comparte con `application/json`, `canShare` devuelve
+ * `false` en Chrome/Android (o el selector del sistema no ofrece Drive/Gmail/WhatsApp): de ahí
+ * el bug de la Fase 24.2. El contenido sigue siendo el JSON del backup tal cual; solo cambia la
+ * extensión/tipo del fichero que se comparte, no el que se descarga con `saveJsonFile`.
+ */
+function toShareableTextFile(json: string, filename: string): File {
+  const shareableFilename = filename.replace(/\.json$/, '.txt')
+  return new File([json], shareableFilename, { type: 'text/plain' })
 }
 
 /** Si el navegador puede compartir el backup como archivo (hoja de compartir del móvil). */
 export function canShareJsonFile(json: string, filename: string): boolean {
-  return typeof navigator.canShare === 'function' && navigator.canShare({ files: [toJsonFile(json, filename)] })
+  return (
+    typeof navigator.canShare === 'function' && navigator.canShare({ files: [toShareableTextFile(json, filename)] })
+  )
 }
 
 export async function shareJsonFile(json: string, filename: string): Promise<void> {
-  await navigator.share({ files: [toJsonFile(json, filename)], title: 'Copia de seguridad de GymTracker' })
+  await navigator.share({
+    files: [toShareableTextFile(json, filename)],
+    title: 'Copia de seguridad de GymTracker',
+  })
 }
