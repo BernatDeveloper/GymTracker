@@ -1,6 +1,7 @@
 import type { ExerciseKind } from '../types/exercise'
 import type { PersonalRecord } from '../types/record'
 import type { SetLog, WorkoutSession } from '../types/session'
+import { effectiveLoad } from './setLoad'
 
 /** Fórmula de Epley: 1RM = peso × (1 + reps/30). */
 export function estimateOneRepMax(weight: number, reps: number): number {
@@ -42,11 +43,12 @@ export function mergeSetIntoBest(best: RecordCandidate, set: SetLog, kind: Exerc
   if (kind === 'time') {
     return { ...best, bestDurationSeconds: maxDefined(best.bestDurationSeconds, set.durationSeconds) }
   }
-  if (set.weight == null || set.reps == null) return best
-  const est1RM = estimateOneRepMax(set.weight, set.reps)
-  const volume = set.weight * set.reps
+  const weight = effectiveLoad(set)
+  if (weight == null || set.reps == null) return best
+  const est1RM = estimateOneRepMax(weight, set.reps)
+  const volume = weight * set.reps
   return {
-    bestWeight: maxDefined(best.bestWeight, set.weight),
+    bestWeight: maxDefined(best.bestWeight, weight),
     bestReps: maxDefined(best.bestReps, set.reps),
     bestEst1RM: maxDefined(best.bestEst1RM, est1RM),
     bestVolume: maxDefined(best.bestVolume, volume),

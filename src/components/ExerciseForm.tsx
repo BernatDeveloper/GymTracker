@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { createExercise, updateExercise } from '../db/db'
 import { EXERCISE_KINDS, MUSCLE_GROUPS } from '../lib/exerciseLabels'
+import { Switch } from './Switch'
 import type { Exercise, ExerciseKind, MuscleGroup } from '../types/exercise'
 
 interface ExerciseFormProps {
@@ -14,11 +15,19 @@ export function ExerciseForm({ exercise, onSaved }: ExerciseFormProps) {
   const [name, setName] = useState(exercise?.name ?? '')
   const [muscleGroup, setMuscleGroup] = useState<MuscleGroup>(exercise?.muscleGroup ?? 'pecho')
   const [kind, setKind] = useState<ExerciseKind>(exercise?.kind ?? 'reps')
+  const [isBodyweight, setIsBodyweight] = useState(exercise?.isBodyweight ?? false)
   const [notes, setNotes] = useState(exercise?.notes ?? '')
   const [submitting, setSubmitting] = useState(false)
   const nameId = useId()
   const groupId = useId()
   const notesId = useId()
+
+  function handleKindChange(next: ExerciseKind) {
+    setKind(next)
+    // "Peso corporal" es un concepto de peso × reps: no tiene sentido para un ejercicio por
+    // tiempo, así que cambiar a "Tiempo" lo desactiva en vez de dejar un estado incoherente.
+    if (next === 'time') setIsBodyweight(false)
+  }
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
@@ -26,7 +35,7 @@ export function ExerciseForm({ exercise, onSaved }: ExerciseFormProps) {
     if (!trimmedName) return
 
     setSubmitting(true)
-    const input = { name: trimmedName, muscleGroup, kind, notes: notes.trim() || undefined }
+    const input = { name: trimmedName, muscleGroup, kind, notes: notes.trim() || undefined, isBodyweight }
     if (exercise) {
       await updateExercise(exercise.id, input)
     } else {
@@ -84,7 +93,7 @@ export function ExerciseForm({ exercise, onSaved }: ExerciseFormProps) {
             <button
               key={option.value}
               type="button"
-              onClick={() => setKind(option.value)}
+              onClick={() => handleKindChange(option.value)}
               aria-pressed={kind === option.value}
               className={`flex-1 rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors ${
                 kind === option.value
@@ -97,6 +106,17 @@ export function ExerciseForm({ exercise, onSaved }: ExerciseFormProps) {
           ))}
         </div>
       </fieldset>
+
+      {kind === 'reps' && (
+        <div className="rounded-xl border border-border bg-canvas px-3 py-2.5">
+          <Switch
+            checked={isBodyweight}
+            onChange={setIsBodyweight}
+            label="Ejercicio de peso corporal"
+            description="La carga base es tu peso corporal, con lastre o asistencia opcionales (p. ej. dominadas)"
+          />
+        </div>
+      )}
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor={notesId} className="text-sm font-medium text-ink-muted">

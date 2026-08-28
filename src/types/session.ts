@@ -9,6 +9,15 @@ export interface SetLog {
   completed: boolean
   /** Serie de calentamiento/aproximación (Fase 11, MEJORAS.md): no cuenta para volumen ni PRs. */
   warmup?: boolean
+  /**
+   * Ejercicios de peso corporal (Fase 25.2): peso corporal usado en el momento de esta serie y
+   * lastre (+) o asistencia (−) sumados a él. Se guardan aquí, no se derivan del peso corporal
+   * "actual", para que el histórico (volumen, PRs) no cambie si el peso corporal se actualiza
+   * después. Cuando están presentes, la carga real de la serie es `bodyWeightUsed + extraLoad`,
+   * no `weight` (ver `lib/setLoad.ts`).
+   */
+  bodyWeightUsed?: number
+  extraLoad?: number
 }
 
 export interface SessionExercise {

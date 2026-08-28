@@ -21,4 +21,10 @@ export interface Exercise {
   isCustom: boolean
   /** Borrado lógico: no aparece al crear rutinas, pero el historial que ya lo usaba se sigue viendo bien. */
   isArchived: boolean
+  /**
+   * Ejercicio de peso corporal (Fase 25.2, p. ej. dominadas): la carga base es el peso corporal
+   * actual, con lastre (+) o asistencia (−) opcionales. Solo aplica a `kind === 'reps'` (el
+   * volumen y el 1RM estimado son conceptos de peso × reps, no de tiempo).
+   */
+  isBodyweight: boolean
 }

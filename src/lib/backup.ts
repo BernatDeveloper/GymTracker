@@ -29,16 +29,22 @@ export function isBackupSchemaSupported(backup: Backup, currentSchemaVersion: nu
 /**
  * Aplica a los datos del backup los mismos valores por defecto que rellenarían las migraciones
  * de Dexie (Fase 8.1) si se abriera esa base de datos antigua directamente: un backup de antes
- * de la v6 no tiene `isArchived` en sus ejercicios. El resto de campos añadidos desde entonces
- * son opcionales y ya se rellenan solos al leer (`useSettings`, etc.), así que no hace falta
+ * de la v6 no tiene `isArchived` en sus ejercicios, y uno de antes de la Fase 25 no tiene
+ * `isBodyweight` ni la tabla `bodyWeights`. El resto de campos añadidos desde entonces son
+ * opcionales y ya se rellenan solos al leer (`useSettings`, etc.), así que no hace falta
  * tocarlos aquí.
  */
 export function normalizeBackupForCurrentSchema(backup: Backup): Backup {
   return {
     ...backup,
     exercises: backup.exercises.map(
-      (exercise): Exercise => ({ ...exercise, isArchived: exercise.isArchived ?? false }),
+      (exercise): Exercise => ({
+        ...exercise,
+        isArchived: exercise.isArchived ?? false,
+        isBodyweight: exercise.isBodyweight ?? false,
+      }),
     ),
+    bodyWeights: backup.bodyWeights ?? [],
   }
 }
 

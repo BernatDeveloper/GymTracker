@@ -108,9 +108,9 @@ export function RoutineExerciseRow({
           </Field>
         )}
 
-        <Field label="Peso (kg)">
+        <Field label={exercise?.isBodyweight ? 'Extra (kg)' : 'Peso (kg)'}>
           <NumberInput
-            label="Peso (kg)"
+            label={exercise?.isBodyweight ? 'Extra (kg)' : 'Peso (kg)'}
             value={routineExercise.targetWeight ?? 0}
             min={0}
             allowDecimal

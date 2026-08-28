@@ -2,6 +2,7 @@ import type { Exercise } from './exercise'
 import type { Routine } from './routine'
 import type { WorkoutSession } from './session'
 import type { PersonalRecord } from './record'
+import type { BodyWeightEntry } from './bodyWeight'
 import type { SettingsRow } from '../db/db'
 
 export const BACKUP_VERSION = 1
@@ -22,4 +23,6 @@ export interface Backup {
   sessions: WorkoutSession[]
   records: PersonalRecord[]
   settings: SettingsRow[]
+  /** Opcional: los backups de antes de la Fase 25.1 no tienen historial de peso corporal. */
+  bodyWeights?: BodyWeightEntry[]
 }

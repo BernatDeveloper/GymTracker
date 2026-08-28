@@ -9,6 +9,9 @@ export interface CompleteSetInput {
   reps?: number
   durationSeconds?: number
   rpe?: number
+  /** Ejercicios de peso corporal (Fase 25.2): peso corporal usado en esta serie y lastre/asistencia. */
+  bodyWeightUsed?: number
+  extraLoad?: number
 }
 
 export interface RestState {

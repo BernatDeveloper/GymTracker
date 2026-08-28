@@ -8,6 +8,8 @@ import { useWakeLock } from '../hooks/useWakeLock'
 import { useSettings } from '../hooks/useSettings'
 import { useSessions } from '../hooks/useSessions'
 import { useConfirm } from '../hooks/useConfirm'
+import { useLatestBodyWeight } from '../hooks/useBodyWeight'
+import { recordBodyWeight } from '../db/db'
 import { computeWarmupSets } from '../lib/warmup'
 import { suggestProgression } from '../lib/progression'
 import { playPrepGoSound, playPrepTickSound, playRestEndSound } from '../lib/sound'
@@ -65,6 +67,12 @@ export function ActiveWorkout() {
 
   const [weight, setWeight] = useState('')
   const [reps, setReps] = useState('')
+  // Ejercicios de peso corporal (Fase 25.2): la carga es peso corporal + extra, y el extra puede
+  // ser lastre (+) o asistencia (−). El teclado numérico propio no tiene tecla de signo, así que
+  // el signo se elige aparte con un selector y la magnitud se teclea siempre en positivo.
+  const [extraMagnitude, setExtraMagnitude] = useState('')
+  const [extraMode, setExtraMode] = useState<'add' | 'assist'>('add')
+  const latestBodyWeight = useLatestBodyWeight()
   // Cronómetro de los ejercicios por tiempo (Fase 19, arreglado en la Fase 22): estado
   // TOTALMENTE independiente del descanso (`rest`, en el contexto), con su propio `Date.now()`.
   // `currentStep` ya cambia al ejercicio de tiempo desde que EMPIEZA el descanso anterior (el
@@ -83,6 +91,11 @@ export function ActiveWorkout() {
     if (!currentStep) return
     setWeight(previousSet?.weight != null ? String(previousSet.weight) : String(currentStep.targetWeight ?? ''))
     setReps(previousSet?.reps != null ? String(previousSet.reps) : String(currentStep.targetReps ?? ''))
+    const previousExtra = previousSet?.extraLoad
+    setExtraMode(previousExtra != null && previousExtra < 0 ? 'assist' : 'add')
+    setExtraMagnitude(
+      previousExtra != null ? String(Math.abs(previousExtra)) : String(currentStep.targetWeight ?? ''),
+    )
     // Nunca arranca solo: siempre 'idle' al entrar en un paso nuevo (o al salir/cancelar, ya que
     // esto se dispara con cualquier cambio de serie/ejercicio), para no contaminar el siguiente.
     setTimeStage('idle')
@@ -165,9 +178,23 @@ export function ActiveWorkout() {
   const allDone = !currentStep
 
   // Calentamiento y progresión (Fase 11, MEJORAS.md): solo antes de la primera serie efectiva
-  // de cada ejercicio, y solo si el usuario no las ha desactivado en Ajustes.
+  // de cada ejercicio, y solo si el usuario no las ha desactivado en Ajustes. Los ejercicios de
+  // peso corporal (Fase 25.2) quedan fuera: ambas asumen un peso libre que se sube/baja a mano,
+  // no una carga derivada del peso corporal.
   const isFirstSetOfExercise = currentStep?.setNumber === 1
-  const showAssistance = isFirstSetOfExercise && exercise?.kind === 'reps' && !warmupDismissed
+  const showAssistance =
+    isFirstSetOfExercise && exercise?.kind === 'reps' && !exercise.isBodyweight && !warmupDismissed
+
+  const isBodyweightExercise = exercise?.kind === 'reps' && exercise.isBodyweight
+  const currentBodyWeight = latestBodyWeight?.weight
+  const extraValue = extraMagnitude === '' ? 0 : Number(extraMagnitude)
+  const signedExtra = extraMode === 'assist' ? -extraValue : extraValue
+  const totalLoad = currentBodyWeight != null ? currentBodyWeight + signedExtra : undefined
+
+  async function handleRegisterBodyWeight(value: number | undefined) {
+    if (value == null || value <= 0) return
+    await recordBodyWeight(value)
+  }
 
   const workWeight = weight === '' ? undefined : Number(weight)
   const warmupSuggestions =
@@ -187,12 +214,15 @@ export function ActiveWorkout() {
 
   async function handleCompleteSet() {
     if (!currentStep) return
+    if (isBodyweightExercise && currentBodyWeight == null) return // pendiente de registrar peso corporal
     await completeSet({
-      weight: exercise?.kind === 'reps' && weight !== '' ? Number(weight) : undefined,
+      weight: exercise?.kind === 'reps' && !isBodyweightExercise && weight !== '' ? Number(weight) : undefined,
       reps: exercise?.kind === 'reps' && reps !== '' ? Number(reps) : undefined,
       // Duración real transcurrida, no la objetivo (Fase 19): el cronómetro sigue corriendo
       // aunque se supere el objetivo, así que lo que se registra es lo que ha marcado el reloj.
       durationSeconds: exercise?.kind === 'time' && stopwatchStart !== null ? elapsedSeconds : undefined,
+      bodyWeightUsed: isBodyweightExercise ? currentBodyWeight : undefined,
+      extraLoad: isBodyweightExercise ? signedExtra : undefined,
     })
   }
 
@@ -413,7 +443,69 @@ export function ActiveWorkout() {
 
           {/* Debajo de ~380px, Peso/Reps se apilan a ancho completo en vez de compartir fila: a
               dos columnas no cabían con margen (el − quedaba cortado/solapado). */}
-          {exercise?.kind === 'reps' ? (
+          {isBodyweightExercise ? (
+            currentBodyWeight == null ? (
+              <BodyWeightPrompt onSave={handleRegisterBodyWeight} />
+            ) : (
+              <div className="flex flex-col gap-3">
+                <div className="rounded-2xl bg-surface-2 p-3 text-center">
+                  <span className="text-xs font-medium text-ink-muted">Peso corporal</span>
+                  <p className="font-display text-2xl tabular-nums text-ink">{currentBodyWeight} kg</p>
+                </div>
+
+                <fieldset className="flex gap-2">
+                  <legend className="sr-only">Lastre o asistencia</legend>
+                  <button
+                    type="button"
+                    onClick={() => setExtraMode('add')}
+                    aria-pressed={extraMode === 'add'}
+                    className={`flex-1 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+                      extraMode === 'add'
+                        ? 'border-accent bg-accent text-accent-ink'
+                        : 'border-border bg-canvas text-ink-muted'
+                    }`}
+                  >
+                    + Lastre
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExtraMode('assist')}
+                    aria-pressed={extraMode === 'assist'}
+                    className={`flex-1 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+                      extraMode === 'assist'
+                        ? 'border-accent bg-accent text-accent-ink'
+                        : 'border-border bg-canvas text-ink-muted'
+                    }`}
+                  >
+                    − Asistencia
+                  </button>
+                </fieldset>
+
+                <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
+                  <NumberField
+                    key="extra"
+                    label={extraMode === 'assist' ? 'Asistencia' : 'Lastre'}
+                    suffix="kg"
+                    value={extraMagnitude === '' ? undefined : Number(extraMagnitude)}
+                    onChange={(v) => setExtraMagnitude(v == null ? '' : String(v))}
+                    stepOptions={[1.25, 2.5, 5]}
+                    allowDecimal
+                  />
+                  <NumberField
+                    key="reps"
+                    label="Reps"
+                    value={reps === '' ? undefined : Number(reps)}
+                    onChange={(v) => setReps(v == null ? '' : String(v))}
+                    stepOptions={[1]}
+                  />
+                </div>
+
+                <p className="text-center text-sm text-ink-muted">
+                  Carga total: <span className="font-semibold text-ink">{totalLoad} kg</span>
+                </p>
+              </div>
+            )
+          ) : exercise?.kind === 'reps' ? (
             <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
               <NumberField
                 key="weight"
@@ -477,7 +569,8 @@ export function ActiveWorkout() {
           <button
             type="button"
             onClick={handleCompleteSet}
-            className="w-full rounded-2xl bg-accent py-4 text-lg font-semibold text-accent-ink transition-transform active:scale-[0.98]"
+            disabled={isBodyweightExercise && currentBodyWeight == null}
+            className="w-full rounded-2xl bg-accent py-4 text-lg font-semibold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-50"
           >
             Completar serie
           </button>
@@ -485,6 +578,38 @@ export function ActiveWorkout() {
           </AnimatePresence>
         </>
       )}
+    </div>
+  )
+}
+
+/**
+ * Aviso amable (Fase 25.2) cuando se usa un ejercicio de peso corporal sin tener el peso
+ * corporal registrado todavía: pide el dato aquí mismo, sin salir del entreno en curso.
+ */
+function BodyWeightPrompt({ onSave }: { onSave: (value: number | undefined) => void }) {
+  const [draft, setDraft] = useState<number | undefined>(undefined)
+
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-dashed border-border bg-surface-2 p-4 text-center">
+      <p className="text-sm text-ink-muted">
+        Este ejercicio usa tu peso corporal como carga base. Regístralo para poder completar la serie.
+      </p>
+      <NumberField
+        label="Peso corporal"
+        suffix="kg"
+        value={draft}
+        onChange={setDraft}
+        stepOptions={[0.5, 1, 5]}
+        allowDecimal
+      />
+      <button
+        type="button"
+        onClick={() => onSave(draft)}
+        disabled={draft == null || draft <= 0}
+        className="rounded-xl bg-accent py-2.5 text-sm font-semibold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-50"
+      >
+        Guardar peso corporal
+      </button>
     </div>
   )
 }

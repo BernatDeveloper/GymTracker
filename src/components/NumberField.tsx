@@ -64,6 +64,7 @@ export function NumberField({ label, value, onChange, stepOptions, allowDecimal 
         <button
           type="button"
           onClick={openKeypad}
+          aria-label={`Teclear ${label}`}
           className="min-w-0 flex-1 rounded-xl bg-canvas px-1 py-1 text-center font-display text-3xl tabular-nums text-ink"
         >
           {value ?? '–'}

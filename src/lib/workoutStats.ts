@@ -1,16 +1,19 @@
 import type { Exercise, ExerciseKind, MuscleGroup } from '../types/exercise'
 import type { SetLog, WorkoutSession } from '../types/session'
+import { effectiveLoad } from './setLoad'
 
 /**
  * Volumen total de la sesión: suma de peso × reps de cada serie completada (solo kind reps).
- * Las series de calentamiento (Fase 11, MEJORAS.md) no cuentan.
+ * Las series de calentamiento (Fase 11, MEJORAS.md) no cuentan. Para ejercicios de peso
+ * corporal (Fase 25.2), "peso" es la carga real (`effectiveLoad`: peso corporal + extra).
  */
 export function sessionVolume(session: WorkoutSession): number {
   let total = 0
   for (const exercise of session.exercises) {
     for (const set of exercise.sets) {
-      if (set.completed && !set.warmup && set.weight != null && set.reps != null) {
-        total += set.weight * set.reps
+      const weight = effectiveLoad(set)
+      if (set.completed && !set.warmup && weight != null && set.reps != null) {
+        total += weight * set.reps
       }
     }
   }
@@ -39,9 +42,9 @@ export function computeExerciseHistory(sessions: WorkoutSession[], exerciseId: s
     const completedSets = sessionExercise?.sets.filter((s) => s.completed && !s.warmup) ?? []
     if (completedSets.length === 0) continue
 
-    const weights = completedSets.map((s) => s.weight).filter((w): w is number => w != null)
+    const weights = completedSets.map((s) => effectiveLoad(s)).filter((w): w is number => w != null)
     const durations = completedSets.map((s) => s.durationSeconds).filter((d): d is number => d != null)
-    const volume = completedSets.reduce((sum, s) => sum + (s.weight ?? 0) * (s.reps ?? 0), 0)
+    const volume = completedSets.reduce((sum, s) => sum + (effectiveLoad(s) ?? 0) * (s.reps ?? 0), 0)
 
     points.push({
       sessionId: session.id,
@@ -68,8 +71,9 @@ export function volumeByMuscleGroup(
 
     let exerciseVolume = 0
     for (const set of exercise.sets) {
-      if (set.completed && !set.warmup && set.weight != null && set.reps != null) {
-        exerciseVolume += set.weight * set.reps
+      const weight = effectiveLoad(set)
+      if (set.completed && !set.warmup && weight != null && set.reps != null) {
+        exerciseVolume += weight * set.reps
       }
     }
     if (exerciseVolume > 0) {
@@ -94,7 +98,7 @@ export function averageRestSeconds(session: WorkoutSession): number | null {
 function maxWeightLifted(sets: SetLog[]): number | undefined {
   const weights = sets
     .filter((set) => set.completed && !set.warmup)
-    .map((set) => set.weight)
+    .map((set) => effectiveLoad(set))
     .filter((weight): weight is number => weight != null)
   return weights.length ? Math.max(...weights) : undefined
 }
@@ -152,7 +156,8 @@ export function describeSet(set: SetLog, kind: ExerciseKind): string {
   if (kind === 'time') {
     return set.durationSeconds != null ? `${set.durationSeconds} s` : '—'
   }
-  const weight = set.weight != null ? `${set.weight} kg` : null
+  const loadValue = effectiveLoad(set)
+  const weight = loadValue != null ? `${loadValue} kg` : null
   const reps = set.reps != null ? `${set.reps} reps` : null
   return [weight, reps].filter(Boolean).join(' × ') || '—'
 }

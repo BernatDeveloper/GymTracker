@@ -4,6 +4,7 @@ import type { Exercise, ExerciseKind, MuscleGroup } from '../types/exercise'
 import type { Routine, RoutineExercise } from '../types/routine'
 import type { SessionExercise, SetLog, WorkoutSession } from '../types/session'
 import type { PersonalRecord } from '../types/record'
+import type { BodyWeightEntry } from '../types/bodyWeight'
 import { BACKUP_VERSION, type Backup } from '../types/backup'
 import { SEED_EXERCISES } from '../seed/exercises'
 import { computeBestForExercise, mergeSetIntoBest, recordImproved } from '../lib/personalRecords'
@@ -91,6 +92,15 @@ export const DEFAULT_SETTINGS: Settings = {
  * Sin versión nueva — `settings` gana `timePrepCountdownSeconds` (cuenta atrás de preparación
  * antes del cronómetro de un ejercicio por tiempo, MEJORAS-3.md Fase 22). Mismo razonamiento de
  * siempre: opcional, sin índice, con valor por defecto (3 s) en `DEFAULT_SETTINGS`.
+ *
+ * v7 — nueva tabla `bodyWeights` (historial de peso corporal, MEJORAS-5.md Fase 25.1) y
+ *      `exercises` gana `isBodyweight` (Fase 25.2). Mismo caso que `isArchived` en la v6: es un
+ *      booleano requerido en el tipo, así que hace falta `.upgrade()` para rellenar `false` en
+ *      los ejercicios ya existentes y que el dato en disco no se quede en `undefined`.
+ *
+ * Sin versión nueva — `sessions.exercises[].sets[]` gana `bodyWeightUsed`/`extraLoad` (Fase
+ * 25.2): opcionales, sin índice, presentes solo en series de ejercicios de peso corporal. Mismo
+ * razonamiento de siempre para campos aditivos.
  */
 class GymTrackerDB extends Dexie {
   settings!: Table<SettingsRow, number>
@@ -98,6 +108,7 @@ class GymTrackerDB extends Dexie {
   routines!: Table<Routine, string>
   sessions!: Table<WorkoutSession, string>
   records!: Table<PersonalRecord, string>
+  bodyWeights!: Table<BodyWeightEntry, string>
 
   constructor() {
     super('gymtracker')
@@ -128,6 +139,19 @@ class GymTrackerDB extends Dexie {
             exercise.isArchived = false
           })
       })
+    this.version(7)
+      .stores({
+        bodyWeights: 'id, date',
+        exercises: 'id, name, muscleGroup, kind, isCustom, isArchived',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('exercises')
+          .toCollection()
+          .modify((exercise: Exercise) => {
+            exercise.isBodyweight = false
+          })
+      })
 
     // Se dispara una única vez, cuando la base de datos se crea por primera vez
     // (a diferencia de comprobar `count() === 0` desde React, esto no tiene condición
@@ -148,11 +172,19 @@ export async function updateSettings(partial: Partial<Settings>) {
   }
 }
 
+/** Registra una nueva medición de peso corporal (Fase 25.1); nunca sobrescribe una anterior. */
+export async function recordBodyWeight(weight: number) {
+  const entry: BodyWeightEntry = { id: crypto.randomUUID(), weight, date: Date.now() }
+  await db.bodyWeights.add(entry)
+  return entry
+}
+
 interface ExerciseInput {
   name: string
   muscleGroup: MuscleGroup
   kind: ExerciseKind
   notes?: string
+  isBodyweight: boolean
 }
 
 export async function createExercise(input: ExerciseInput) {
@@ -576,25 +608,31 @@ export async function deleteRecord(exerciseId: string) {
  * nueva. Atómico: si algo falla a mitad, la base no queda a medio borrar.
  */
 export async function resetAllData() {
-  await db.transaction('rw', db.settings, db.exercises, db.routines, db.sessions, db.records, async () => {
-    await Promise.all([
-      db.settings.clear(),
-      db.exercises.clear(),
-      db.routines.clear(),
-      db.sessions.clear(),
-      db.records.clear(),
-    ])
-    await db.exercises.bulkAdd(SEED_EXERCISES)
-  })
+  await db.transaction(
+    'rw',
+    [db.settings, db.exercises, db.routines, db.sessions, db.records, db.bodyWeights],
+    async () => {
+      await Promise.all([
+        db.settings.clear(),
+        db.exercises.clear(),
+        db.routines.clear(),
+        db.sessions.clear(),
+        db.records.clear(),
+        db.bodyWeights.clear(),
+      ])
+      await db.exercises.bulkAdd(SEED_EXERCISES)
+    },
+  )
 }
 
 export async function exportBackup(): Promise<Backup> {
-  const [exercises, routines, sessions, records, settings] = await Promise.all([
+  const [exercises, routines, sessions, records, settings, bodyWeights] = await Promise.all([
     db.exercises.toArray(),
     db.routines.toArray(),
     db.sessions.toArray(),
     db.records.toArray(),
     db.settings.toArray(),
+    db.bodyWeights.toArray(),
   ])
   return {
     version: BACKUP_VERSION,
@@ -606,6 +644,7 @@ export async function exportBackup(): Promise<Backup> {
     sessions,
     records,
     settings,
+    bodyWeights,
   }
 }
 
@@ -635,22 +674,28 @@ function validateBackupForImport(data: unknown): Backup {
 export async function importBackupReplace(data: unknown): Promise<void> {
   const backup = validateBackupForImport(data)
 
-  await db.transaction('rw', db.exercises, db.routines, db.sessions, db.records, db.settings, async () => {
-    await Promise.all([
-      db.exercises.clear(),
-      db.routines.clear(),
-      db.sessions.clear(),
-      db.records.clear(),
-      db.settings.clear(),
-    ])
-    await Promise.all([
-      db.exercises.bulkAdd(backup.exercises),
-      db.routines.bulkAdd(backup.routines),
-      db.sessions.bulkAdd(backup.sessions),
-      db.records.bulkAdd(backup.records),
-      db.settings.bulkAdd(backup.settings),
-    ])
-  })
+  await db.transaction(
+    'rw',
+    [db.exercises, db.routines, db.sessions, db.records, db.settings, db.bodyWeights],
+    async () => {
+      await Promise.all([
+        db.exercises.clear(),
+        db.routines.clear(),
+        db.sessions.clear(),
+        db.records.clear(),
+        db.settings.clear(),
+        db.bodyWeights.clear(),
+      ])
+      await Promise.all([
+        db.exercises.bulkAdd(backup.exercises),
+        db.routines.bulkAdd(backup.routines),
+        db.sessions.bulkAdd(backup.sessions),
+        db.records.bulkAdd(backup.records),
+        db.settings.bulkAdd(backup.settings),
+        db.bodyWeights.bulkAdd(backup.bodyWeights ?? []),
+      ])
+    },
+  )
 }
 
 /** Añade a `table` las filas de `incoming` cuyo `idField` no exista ya (no duplica lo existente). */
@@ -669,10 +714,11 @@ async function addMissingById<T>(table: Table<T, string>, incoming: T[], idField
 export async function importBackupMerge(data: unknown): Promise<void> {
   const backup = validateBackupForImport(data)
 
-  await db.transaction('rw', db.exercises, db.routines, db.sessions, db.records, async () => {
+  await db.transaction('rw', db.exercises, db.routines, db.sessions, db.records, db.bodyWeights, async () => {
     await addMissingById(db.exercises, backup.exercises, 'id')
     await addMissingById(db.routines, backup.routines, 'id')
     await addMissingById(db.sessions, backup.sessions, 'id')
     await addMissingById(db.records, backup.records, 'exerciseId')
+    await addMissingById(db.bodyWeights, backup.bodyWeights ?? [], 'id')
   })
 }

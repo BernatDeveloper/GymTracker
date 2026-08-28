@@ -5,10 +5,12 @@ import {
   importBackupMerge,
   importBackupReplace,
   markBackupCompleted,
+  recordBodyWeight,
   resetAllData,
   updateSettings,
 } from '../db/db'
 import { useSettings } from '../hooks/useSettings'
+import { useLatestBodyWeight } from '../hooks/useBodyWeight'
 import { useConfirm } from '../hooks/useConfirm'
 import {
   getNotificationPermission,
@@ -22,6 +24,7 @@ import { canShareJsonFile, shareJsonFile } from '../lib/fileExport'
 import { formatBytes, formatRelativeDays } from '../lib/format'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { Switch } from '../components/Switch'
+import { NumberField } from '../components/NumberField'
 import { IconBell, IconDownload, IconShare, IconTrash, IconUpload } from '../components/icons'
 
 type Status = { kind: 'idle' } | { kind: 'success'; message: string } | { kind: 'error'; message: string }
@@ -59,10 +62,28 @@ export function Settings() {
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null)
   const [importMode, setImportMode] = useState<ImportMode>('replace')
   const [canShareBackup] = useState(() => canShareJsonFile('{}', backupFilename()))
+  const latestBodyWeight = useLatestBodyWeight()
+  const [bodyWeightDraft, setBodyWeightDraft] = useState<number | undefined>(undefined)
+  const [bodyWeightSaved, setBodyWeightSaved] = useState(false)
 
   useEffect(() => {
     void refreshStorageStatus()
   }, [])
+
+  // Sincroniza el borrador con la última medición al cargar y justo después de guardar (crea una
+  // fila con `id` nuevo, así que este efecto vuelve a dispararse) — nunca mientras el usuario
+  // teclea, porque solo depende del `id` de la medición, no de su valor.
+  useEffect(() => {
+    setBodyWeightDraft(latestBodyWeight?.weight)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latestBodyWeight?.id])
+
+  async function handleSaveBodyWeight() {
+    if (bodyWeightDraft == null || bodyWeightDraft <= 0) return
+    await recordBodyWeight(bodyWeightDraft)
+    setBodyWeightSaved(true)
+    setTimeout(() => setBodyWeightSaved(false), 3000)
+  }
 
   async function refreshStorageStatus() {
     setStorageStatus(await getStorageStatus())
@@ -248,6 +269,37 @@ export function Settings() {
             </button>
           </div>
         </div>
+      </section>
+
+      <section className="rounded-2xl border border-border bg-surface p-4">
+        <p className="font-medium">Peso corporal</p>
+        <p className="text-sm text-ink-muted">
+          Se usa como carga base en los ejercicios de peso corporal (dominadas, fondos…). Cada
+          actualización queda en el historial.
+        </p>
+        <div className="mt-3 flex items-end gap-2">
+          <NumberField
+            label="Peso corporal"
+            suffix="kg"
+            value={bodyWeightDraft}
+            onChange={setBodyWeightDraft}
+            stepOptions={[0.5, 1, 5]}
+            allowDecimal
+          />
+          <button
+            type="button"
+            onClick={handleSaveBodyWeight}
+            disabled={bodyWeightDraft == null || bodyWeightDraft <= 0 || bodyWeightDraft === latestBodyWeight?.weight}
+            className="h-fit shrink-0 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-50"
+          >
+            {bodyWeightSaved ? 'Guardado' : 'Guardar'}
+          </button>
+        </div>
+        {latestBodyWeight && (
+          <p className="mt-2 text-xs text-ink-muted">
+            Última actualización: {formatRelativeDays(latestBodyWeight.date)}.
+          </p>
+        )}
       </section>
 
       <section className="rounded-2xl border border-border bg-surface p-4">
