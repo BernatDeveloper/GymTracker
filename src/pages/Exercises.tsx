@@ -61,21 +61,29 @@ export function Exercises() {
         </button>
       </div>
 
-      <input
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        type="search"
-        placeholder="Buscar ejercicio…"
-        aria-label="Buscar ejercicio"
-        className="rounded-xl border border-border bg-surface px-3 py-2.5 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
-      />
-
-      <FilterSelect
-        label="Grupo muscular"
-        value={muscleGroup}
-        options={MUSCLE_GROUP_FILTER_OPTIONS}
-        onChange={setMuscleGroup}
-      />
+      {/* Fase 33.3: filtro junto al buscador, con ancho fijo (140px, nunca se estira ni encoge)
+          — el buscador ocupa el resto. `items-end` los alinea por abajo pese a que el filtro
+          lleva una etiqueta encima y el buscador no (mismo recurso que "Desde"/"Hasta" en
+          Historial). Al ser el filtro de ancho fijo, `flex-wrap` lo manda a su propia línea de
+          forma predecible, siempre en el mismo punto, en cuanto el buscador no tiene sitio de
+          sobra (su `min-w-40`) junto a esos 140px fijos. */}
+      <div className="flex flex-wrap items-end gap-2">
+        <FilterSelect
+          label="Grupo muscular"
+          value={muscleGroup}
+          options={MUSCLE_GROUP_FILTER_OPTIONS}
+          onChange={setMuscleGroup}
+          className="w-[140px] shrink-0"
+        />
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          type="search"
+          placeholder="Buscar ejercicio…"
+          aria-label="Buscar ejercicio"
+          className="min-w-40 flex-1 rounded-xl border border-border bg-surface px-3 py-2.5 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
+        />
+      </div>
 
       <button
         type="button"

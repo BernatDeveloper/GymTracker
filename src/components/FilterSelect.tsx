@@ -8,11 +8,13 @@ interface FilterOption<T extends string> {
 }
 
 interface FilterSelectProps<T extends string> {
-  /** Título del modal y base del `aria-label` del botón (p. ej. "Grupo muscular", "Rutina"). */
+  /** Título del modal, la etiqueta visible sobre el botón y la base del `aria-label` (p. ej. "Grupo muscular", "Rutina"). */
   label: string
   value: T
   options: FilterOption<T>[]
   onChange: (value: T) => void
+  /** Clases extra para el contenedor (p. ej. ancho máximo cuando va junto a otro control). */
+  className?: string
 }
 
 /**
@@ -20,8 +22,11 @@ interface FilterSelectProps<T extends string> {
  * una fila con scroll horizontal: en móvil obligaba a arrastrar a ciegas para ver las opciones
  * ocultas. Reutiliza el bottom sheet de la Fase 23 (cierre por X, arrastre, tocar fuera) — nada
  * de componente de modal nuevo.
+ *
+ * Fase 33.1: la etiqueta ("Grupo muscular", "Rutina"...) va siempre visible sobre el botón, para
+ * que quede claro qué se está filtrando incluso cuando el valor activo es "Todos"/"Todas".
  */
-export function FilterSelect<T extends string>({ label, value, options, onChange }: FilterSelectProps<T>) {
+export function FilterSelect<T extends string>({ label, value, options, onChange, className = '' }: FilterSelectProps<T>) {
   const [open, setOpen] = useState(false)
   const activeOption = options.find((option) => option.value === value)
 
@@ -31,7 +36,8 @@ export function FilterSelect<T extends string>({ label, value, options, onChange
   }
 
   return (
-    <>
+    <div className={`flex flex-col gap-1 ${className}`}>
+      <span className="text-xs font-medium text-ink-muted">{label}</span>
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -67,6 +73,6 @@ export function FilterSelect<T extends string>({ label, value, options, onChange
           })}
         </ul>
       </Sheet>
-    </>
+    </div>
   )
 }

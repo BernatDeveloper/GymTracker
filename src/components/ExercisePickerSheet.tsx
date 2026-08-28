@@ -50,10 +50,12 @@ export function ExercisePickerSheet({ open, onClose, onSelect }: ExercisePickerS
           onChange={setMuscleGroup}
         />
 
+        {/* Fase 33.2: borde sólido en el color de acento (no el discontinuo/gris de antes, que
+            parecía deshabilitado) para que se lea como un botón activo y pulsable. */}
         <button
           type="button"
           onClick={() => setCreating(true)}
-          className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-2.5 text-sm font-semibold text-ink-muted transition-colors hover:text-ink"
+          className="flex items-center justify-center gap-2 rounded-2xl border-2 border-accent py-2.5 text-sm font-semibold text-accent transition-colors active:scale-[0.98] hover:bg-accent/10"
         >
           <IconPlus className="size-4" />
           Crear ejercicio nuevo
