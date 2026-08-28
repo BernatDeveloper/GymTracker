@@ -204,6 +204,14 @@ export function IconClose(props: IconProps) {
   )
 }
 
+export function IconFilter(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 5h16l-6.5 7.5V19l-3 1.5v-8L4 5Z" />
+    </svg>
+  )
+}
+
 export function IconCheck(props: IconProps) {
   return (
     <svg {...base} {...props}>

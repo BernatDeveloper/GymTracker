@@ -4,7 +4,7 @@ import { motion } from 'framer-motion'
 import { useSessions } from '../hooks/useSessions'
 import { formatDate, formatDurationMinutes } from '../lib/format'
 import { sessionVolume, sessionDurationMinutes } from '../lib/workoutStats'
-import { FilterChip } from '../components/FilterChip'
+import { FilterSelect } from '../components/FilterSelect'
 import { staggerContainer, staggerItem } from '../lib/motion'
 
 const ALL_ROUTINES = 'todas'
@@ -31,6 +31,11 @@ export function History() {
       .sort((a, b) => a.name.localeCompare(b.name, 'es'))
   }, [sessions])
 
+  const routineFilterOptions = useMemo(
+    () => [{ value: ALL_ROUTINES, label: 'Todas' }, ...routineOptions.map((r) => ({ value: r.id, label: r.name }))],
+    [routineOptions],
+  )
+
   const filteredSessions = useMemo(() => {
     if (!sessions) return sessions
     // Los `<input type="date">` dan "YYYY-MM-DD" en hora local; se ancla al inicio/fin del día
@@ -54,24 +59,7 @@ export function History() {
       {sessions && sessions.length > 0 && (
         <div className="flex flex-col gap-3">
           {routineOptions.length > 1 && (
-            <div
-              role="tablist"
-              aria-label="Filtrar por rutina"
-              className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
-            >
-              <FilterChip active={routineFilter === ALL_ROUTINES} onClick={() => setRoutineFilter(ALL_ROUTINES)}>
-                Todas
-              </FilterChip>
-              {routineOptions.map((routine) => (
-                <FilterChip
-                  key={routine.id}
-                  active={routineFilter === routine.id}
-                  onClick={() => setRoutineFilter(routine.id)}
-                >
-                  {routine.name}
-                </FilterChip>
-              ))}
-            </div>
+            <FilterSelect label="Rutina" value={routineFilter} options={routineFilterOptions} onChange={setRoutineFilter} />
           )}
 
           {/* Fase 20.1: `flex-wrap` + `min-w` (en vez de forzar los dos campos + "Limpiar" en

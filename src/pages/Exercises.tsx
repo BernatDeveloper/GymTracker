@@ -4,11 +4,16 @@ import { useExercises } from '../hooks/useExercises'
 import { EXERCISE_KIND_LABELS, MUSCLE_GROUPS, MUSCLE_GROUP_LABELS } from '../lib/exerciseLabels'
 import { Sheet } from '../components/Sheet'
 import { ExerciseForm } from '../components/ExerciseForm'
-import { FilterChip } from '../components/FilterChip'
+import { FilterSelect } from '../components/FilterSelect'
 import { useConfirm } from '../hooks/useConfirm'
 import { archiveExercise, findRoutinesUsingExercise, restoreExercise } from '../db/db'
 import { staggerContainer, staggerItem, listItemExit } from '../lib/motion'
 import type { Exercise, MuscleGroup } from '../types/exercise'
+
+const MUSCLE_GROUP_FILTER_OPTIONS: { value: MuscleGroup | 'todos'; label: string }[] = [
+  { value: 'todos', label: 'Todos' },
+  ...MUSCLE_GROUPS,
+]
 
 export function Exercises() {
   const [search, setSearch] = useState('')
@@ -65,24 +70,12 @@ export function Exercises() {
         className="rounded-xl border border-border bg-surface px-3 py-2.5 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
       />
 
-      <div
-        role="tablist"
-        aria-label="Filtrar por grupo muscular"
-        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
-      >
-        <FilterChip active={muscleGroup === 'todos'} onClick={() => setMuscleGroup('todos')}>
-          Todos
-        </FilterChip>
-        {MUSCLE_GROUPS.map((group) => (
-          <FilterChip
-            key={group.value}
-            active={muscleGroup === group.value}
-            onClick={() => setMuscleGroup(group.value)}
-          >
-            {group.label}
-          </FilterChip>
-        ))}
-      </div>
+      <FilterSelect
+        label="Grupo muscular"
+        value={muscleGroup}
+        options={MUSCLE_GROUP_FILTER_OPTIONS}
+        onChange={setMuscleGroup}
+      />
 
       <button
         type="button"
