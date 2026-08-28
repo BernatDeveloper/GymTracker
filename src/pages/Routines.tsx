@@ -1,18 +1,26 @@
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useRoutines } from '../hooks/useRoutines'
 import { useActiveWorkout } from '../hooks/useActiveWorkout'
 import { useConfirm } from '../hooks/useConfirm'
-import { deleteRoutine, duplicateRoutine } from '../db/db'
+import { deleteRoutine, duplicateRoutine, exportRoutineShare } from '../db/db'
+import { canShareJsonFile, saveJsonFile, shareJsonFile } from '../lib/fileExport'
+import { slugify } from '../lib/slug'
 import { staggerContainer, staggerItem, listItemExit } from '../lib/motion'
-import { IconCopy, IconPencil, IconPlus, IconTrash } from '../components/icons'
+import { IconCopy, IconPencil, IconPlus, IconShare, IconTrash, IconUpload } from '../components/icons'
 import type { Routine } from '../types/routine'
+
+function routineShareFilename(routine: Routine) {
+  return `gymtracker-rutina-${slugify(routine.name, 'rutina')}-${new Date().toISOString().slice(0, 10)}.json`
+}
 
 export function Routines() {
   const routines = useRoutines()
   const { session, startWorkout } = useActiveWorkout()
   const navigate = useNavigate()
   const confirm = useConfirm()
+  const [sharingId, setSharingId] = useState<string | null>(null)
 
   async function handleStart(routine: Routine) {
     if (session) return
@@ -30,17 +38,47 @@ export function Routines() {
     if (confirmed) await deleteRoutine(routine.id)
   }
 
+  async function handleShare(routine: Routine) {
+    setSharingId(routine.id)
+    try {
+      const share = await exportRoutineShare([routine.id])
+      const json = JSON.stringify(share, null, 2)
+      const filename = routineShareFilename(routine)
+      if (canShareJsonFile(json, filename)) {
+        try {
+          await shareJsonFile(json, filename, `Rutina de GymTracker — ${routine.name}`)
+        } catch (error) {
+          if (!(error instanceof DOMException && error.name === 'AbortError')) throw error
+        }
+      } else {
+        await saveJsonFile(json, filename)
+      }
+    } finally {
+      setSharingId(null)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4 py-6">
       <div className="flex items-center justify-between gap-3">
         <p className="font-display text-3xl">Rutinas</p>
-        <Link
-          to="/rutinas/nueva"
-          className="flex shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition-transform active:scale-95"
-        >
-          <IconPlus className="size-4" />
-          Nueva
-        </Link>
+        <div className="flex shrink-0 items-center gap-2">
+          <Link
+            to="/rutinas/importar"
+            aria-label="Importar rutinas"
+            title="Importar rutinas"
+            className="rounded-full border border-border p-2.5 text-ink-muted transition-colors hover:text-ink"
+          >
+            <IconUpload className="size-4" />
+          </Link>
+          <Link
+            to="/rutinas/nueva"
+            className="flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition-transform active:scale-95"
+          >
+            <IconPlus className="size-4" />
+            Nueva
+          </Link>
+        </div>
       </div>
 
       {session && (
@@ -97,17 +135,17 @@ export function Routines() {
               Empezar entreno
             </button>
 
-            {/* Fase 20.1: en grid a partes iguales (nunca `ml-auto` + ancho de contenido) para
-                que los tres botones quepan siempre, y el texto se oculta bajo ~380px para que
-                "Borrar" no se corte en los móviles más estrechos. */}
-            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3">
+            {/* Fase 20.1/30.1: en grid a partes iguales (nunca `ml-auto` + ancho de contenido).
+                Con 4 acciones, en dos filas de 2 bajo ~420px en vez de apretarlas en una sola
+                fila (el texto ya no cabría); a partir de ahí, una sola fila de 4. */}
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 min-[420px]:grid-cols-4">
               <Link
                 to={`/rutinas/${routine.id}/editar`}
                 aria-label="Editar rutina"
                 className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
               >
                 <IconPencil className="size-4 shrink-0" />
-                <span className="hidden min-[380px]:inline">Editar</span>
+                <span>Editar</span>
               </Link>
               <button
                 type="button"
@@ -116,7 +154,17 @@ export function Routines() {
                 className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
               >
                 <IconCopy className="size-4 shrink-0" />
-                <span className="hidden min-[380px]:inline">Duplicar</span>
+                <span>Duplicar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleShare(routine)}
+                disabled={sharingId === routine.id}
+                aria-label="Compartir rutina"
+                className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink disabled:opacity-40"
+              >
+                <IconShare className="size-4 shrink-0" />
+                <span>{sharingId === routine.id ? 'Compartiendo…' : 'Compartir'}</span>
               </button>
               <button
                 type="button"
@@ -125,7 +173,7 @@ export function Routines() {
                 className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
               >
                 <IconTrash className="size-4 shrink-0" />
-                <span className="hidden min-[380px]:inline">Borrar</span>
+                <span>Borrar</span>
               </button>
             </div>
             </motion.li>

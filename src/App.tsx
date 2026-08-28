@@ -11,6 +11,7 @@ import { Layout } from './components/Layout'
 import { UpdatePrompt } from './components/UpdatePrompt'
 import { Home } from './pages/Home'
 import { Routines } from './pages/Routines'
+import { ImportRoutines } from './pages/ImportRoutines'
 import { History } from './pages/History'
 import { SessionDetail } from './pages/SessionDetail'
 import { Achievements } from './pages/Achievements'
@@ -30,6 +31,7 @@ const router = createBrowserRouter([
       { index: true, element: <Home /> },
       { path: 'rutinas', element: <Routines /> },
       { path: 'rutinas/nueva', element: <RoutineEditor /> },
+      { path: 'rutinas/importar', element: <ImportRoutines /> },
       { path: 'rutinas/:id/editar', element: <RoutineEditor /> },
       { path: 'entreno', element: <ActiveWorkout /> },
       { path: 'resumen/:id', element: <WorkoutSummary /> },

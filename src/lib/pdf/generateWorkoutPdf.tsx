@@ -4,6 +4,7 @@ import { jsPDF } from 'jspdf'
 import html2canvas from 'html2canvas'
 import { WorkoutPdfLayout, type WorkoutPdfData } from '../../components/pdf/WorkoutPdfLayout'
 import { PDF_COLORS } from './pdfPalette'
+import { slugify } from '../slug'
 
 const PAGE_HEIGHT_MM = 297
 const MARGIN_MM = 15
@@ -82,22 +83,7 @@ export async function generateWorkoutPdf(data: WorkoutPdfData): Promise<Blob> {
   }
 }
 
-// Rango Unicode de las marcas diacríticas combinadas (U+0300–U+036F) que `normalize('NFD')`
-// separa de la letra base — construido por código de carácter para no depender de escribir un
-// escape \u literal en el fuente.
-const COMBINING_DIACRITICS = new RegExp(
-  String.fromCharCode(0x5b, 0x5c, 0x75, 0x30, 0x33, 0x30, 0x30, 0x2d, 0x5c, 0x75, 0x30, 0x33, 0x36, 0x66, 0x5d),
-  'g',
-)
-
 export function workoutPdfFilename(routineName: string, date: number): string {
-  const slug =
-    routineName
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(COMBINING_DIACRITICS, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'entreno'
   const isoDate = new Date(date).toISOString().slice(0, 10)
-  return `gymtracker-${slug}-${isoDate}.pdf`
+  return `gymtracker-${slugify(routineName, 'entreno')}-${isoDate}.pdf`
 }

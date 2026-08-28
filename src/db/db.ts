@@ -7,6 +7,7 @@ import type { PersonalRecord } from '../types/record'
 import type { BodyWeightEntry } from '../types/bodyWeight'
 import type { AchievementUnlock } from '../types/achievementUnlock'
 import { BACKUP_VERSION, type Backup } from '../types/backup'
+import { ROUTINE_SHARE_TYPE, ROUTINE_SHARE_VERSION, type RoutineShare } from '../types/routineShare'
 import { SEED_EXERCISES } from '../seed/exercises'
 import { computeBestForExercise, mergeSetIntoBest, recordImproved } from '../lib/personalRecords'
 import { computeAchievements, type Achievement } from '../lib/achievements'
@@ -16,6 +17,7 @@ import {
   isValidBackup,
   normalizeBackupForCurrentSchema,
 } from '../lib/backup'
+import { parseRoutineShare, planExerciseImports, type ExerciseImportResolution } from '../lib/routineShare'
 import { sanitizeSupersets } from '../lib/supersets'
 
 export type SettingsRow = Settings & { id: number }
@@ -281,6 +283,90 @@ export async function duplicateRoutine(id: string) {
   }
   await db.routines.add(copy)
   return copy
+}
+
+// ---- Fase 30 (MEJORAS-5.md): compartir rutinas entre usuarios --------------------------------
+
+/** Rutinas + solo los ejercicios que usan (Fase 30.1): nunca historial, PRs, ajustes ni peso corporal. */
+export async function exportRoutineShare(routineIds: string[]): Promise<RoutineShare> {
+  const routines = (await Promise.all(routineIds.map((id) => db.routines.get(id)))).filter(
+    (routine): routine is Routine => routine != null,
+  )
+  const exerciseIds = new Set(routines.flatMap((routine) => routine.exercises.map((re) => re.exerciseId)))
+  const exercises = (await Promise.all([...exerciseIds].map((id) => db.exercises.get(id)))).filter(
+    (exercise): exercise is Exercise => exercise != null,
+  )
+
+  return {
+    type: ROUTINE_SHARE_TYPE,
+    version: ROUTINE_SHARE_VERSION,
+    exportedAt: Date.now(),
+    appVersion: __APP_VERSION__,
+    routines,
+    exercises,
+  }
+}
+
+/**
+ * Importa rutinas + ejercicios de otro usuario sin tocar el historial, los PRs ni el peso
+ * corporal del receptor (Fase 30.2): ids nuevos siempre — nunca se reutilizan los del emisor —,
+ * y por cada ejercicio del archivo que coincida por nombre con uno ya existente, `resolutions`
+ * dice si reutilizarlo o importarlo como copia (por defecto, reutilizar, para no duplicar el
+ * catálogo). El plan de colisiones se recalcula aquí, fresco, sobre el catálogo actual del
+ * receptor — no el que hubiera al mostrar la vista previa — por si cambió mientras tanto.
+ * Atómico: si algo falla a mitad, no queda nada a medio importar.
+ */
+export async function importRoutineShare(
+  data: unknown,
+  resolutions: Record<string, ExerciseImportResolution>,
+): Promise<{ routinesImported: number; exercisesCreated: number; exercisesReused: number }> {
+  const share = parseRoutineShare(data)
+  let exercisesCreated = 0
+  let exercisesReused = 0
+
+  await db.transaction('rw', db.routines, db.exercises, async () => {
+    const existingExercises = await db.exercises.toArray()
+    const plan = planExerciseImports(share.exercises, existingExercises)
+    const idMap = new Map<string, string>() // id del ejercicio en el archivo del emisor -> id en este dispositivo
+
+    for (const { imported, existingMatch } of plan) {
+      const resolution = resolutions[imported.id] ?? 'reuse'
+      if (existingMatch && resolution === 'reuse') {
+        idMap.set(imported.id, existingMatch.id)
+        exercisesReused++
+        continue
+      }
+
+      const newExercise: Exercise = {
+        ...imported,
+        id: crypto.randomUUID(),
+        name: existingMatch ? `${imported.name} (importado)` : imported.name,
+        isCustom: true,
+        isArchived: imported.isArchived ?? false,
+        isBodyweight: imported.isBodyweight ?? false,
+      }
+      await db.exercises.add(newExercise)
+      idMap.set(imported.id, newExercise.id)
+      exercisesCreated++
+    }
+
+    const now = Date.now()
+    for (const routine of share.routines) {
+      const newRoutine: Routine = {
+        ...routine,
+        id: crypto.randomUUID(),
+        exercises: routine.exercises.map((re) => ({
+          ...re,
+          exerciseId: idMap.get(re.exerciseId) ?? re.exerciseId,
+        })),
+        createdAt: now,
+        updatedAt: now,
+      }
+      await db.routines.add(newRoutine)
+    }
+  })
+
+  return { routinesImported: share.routines.length, exercisesCreated, exercisesReused }
 }
 
 export async function startWorkoutSession(routine: Routine) {

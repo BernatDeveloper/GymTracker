@@ -50,9 +50,10 @@ export function canShareJsonFile(json: string, filename: string): boolean {
   )
 }
 
-export async function shareJsonFile(json: string, filename: string): Promise<void> {
-  await navigator.share({
-    files: [toShareableTextFile(json, filename)],
-    title: 'Copia de seguridad de GymTracker',
-  })
+export async function shareJsonFile(
+  json: string,
+  filename: string,
+  title: string = 'Copia de seguridad de GymTracker',
+): Promise<void> {
+  await navigator.share({ files: [toShareableTextFile(json, filename)], title })
 }
