@@ -7,13 +7,14 @@ import { useConfirm } from '../hooks/useConfirm'
 import { deleteRecord } from '../db/db'
 import { formatDate } from '../lib/format'
 import { staggerContainer, staggerItem, listItemExit } from '../lib/motion'
-import { IconTrash, IconTrophy } from '../components/icons'
+import { IconTrash, IconTrophy } from './icons'
 import type { Exercise } from '../types/exercise'
 import type { PersonalRecord } from '../types/record'
 
 type SortMode = 'recent' | 'name'
 
-export function Records() {
+/** Sección "Récords" de la pestaña Logros (Fase 28.1: antes era la página entera de `/prs`). */
+export function RecordsSection() {
   const records = useRecords()
   const allExercises = useExercises({ includeArchived: true })
   const exercisesById = useMemo(
@@ -54,9 +55,7 @@ export function Records() {
   }, [allRows, search, sortMode])
 
   return (
-    <div className="flex flex-col gap-4 py-6">
-      <p className="font-display text-3xl">Récords</p>
-
+    <div className="flex flex-col gap-4">
       <div className="flex gap-2">
         <button
           type="button"

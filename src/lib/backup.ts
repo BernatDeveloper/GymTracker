@@ -45,6 +45,7 @@ export function normalizeBackupForCurrentSchema(backup: Backup): Backup {
       }),
     ),
     bodyWeights: backup.bodyWeights ?? [],
+    achievementUnlocks: backup.achievementUnlocks ?? [],
   }
 }
 

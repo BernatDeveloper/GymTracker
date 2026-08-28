@@ -61,4 +61,6 @@ export interface WorkoutSession {
   notes?: string
   /** exerciseId de los récords batidos al recalcular al finalizar (Fase 12.1, MEJORAS.md). */
   prExerciseIds?: string[]
+  /** Logros recién desbloqueados al finalizar esta sesión (Fase 28.2), para poder celebrarlos en el resumen. */
+  unlockedAchievementIds?: string[]
 }

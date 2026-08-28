@@ -3,6 +3,7 @@ import type { Routine } from './routine'
 import type { WorkoutSession } from './session'
 import type { PersonalRecord } from './record'
 import type { BodyWeightEntry } from './bodyWeight'
+import type { AchievementUnlock } from './achievementUnlock'
 import type { SettingsRow } from '../db/db'
 
 export const BACKUP_VERSION = 1
@@ -25,4 +26,6 @@ export interface Backup {
   settings: SettingsRow[]
   /** Opcional: los backups de antes de la Fase 25.1 no tienen historial de peso corporal. */
   bodyWeights?: BodyWeightEntry[]
+  /** Opcional: los backups de antes de la Fase 28.2 no tienen logros desbloqueados guardados. */
+  achievementUnlocks?: AchievementUnlock[]
 }

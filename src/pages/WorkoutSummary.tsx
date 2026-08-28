@@ -4,6 +4,7 @@ import { useSession } from '../hooks/useSession'
 import { useSessions } from '../hooks/useSessions'
 import { useRecords } from '../hooks/useRecords'
 import { useExercises } from '../hooks/useExercises'
+import { useSettings } from '../hooks/useSettings'
 import { formatDate, formatDurationMinutes } from '../lib/format'
 import {
   averageRestSeconds,
@@ -12,8 +13,9 @@ import {
   sessionVolume,
   volumeByMuscleGroup,
 } from '../lib/workoutStats'
+import { computeAchievements } from '../lib/achievements'
 import { MUSCLE_GROUP_LABELS } from '../lib/exerciseLabels'
-import { IconShare, IconTrophy } from '../components/icons'
+import { IconCheck, IconShare, IconTrophy } from '../components/icons'
 import type { WorkoutSession } from '../types/session'
 
 function buildShareText(session: WorkoutSession, volume: number, minutes: number | null): string {
@@ -29,11 +31,21 @@ export function WorkoutSummary() {
   const allSessions = useSessions()
   const records = useRecords()
   const allExercises = useExercises({ includeArchived: true })
+  const settings = useSettings()
   const exercisesById = useMemo(
     () => new Map((allExercises ?? []).map((exercise) => [exercise.id, exercise])),
     [allExercises],
   )
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied'>('idle')
+
+  // Fase 28.2: logros desbloqueados justo al terminar ESTE entreno (guardados en la propia
+  // sesión al finalizar, igual que `prExerciseIds`), para celebrarlos aquí como el "PRs de hoy".
+  const unlockedAchievements = useMemo(() => {
+    const ids = session?.unlockedAchievementIds
+    if (!ids || ids.length === 0 || !allSessions || !records) return []
+    const all = computeAchievements(allSessions, records, settings.weeklyGoal ?? 3)
+    return all.filter((a) => ids.includes(a.id))
+  }, [session, allSessions, records, settings.weeklyGoal])
 
   if (!session) {
     return (
@@ -140,6 +152,23 @@ export function WorkoutSummary() {
                       ? `${record.bestDurationSeconds} s`
                       : ''}
                 </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {unlockedAchievements.length > 0 && (
+        <div className="rounded-2xl border border-accent bg-accent/10 p-4">
+          <div className="flex items-center gap-2">
+            <IconCheck className="size-5 text-accent" />
+            <p className="font-display text-xl text-accent">Logros desbloqueados</p>
+          </div>
+          <ul className="mt-2 flex flex-col gap-2">
+            {unlockedAchievements.map((achievement) => (
+              <li key={achievement.id}>
+                <p className="text-sm font-medium">{achievement.title}</p>
+                <p className="text-xs text-ink-muted">{achievement.description}</p>
               </li>
             ))}
           </ul>

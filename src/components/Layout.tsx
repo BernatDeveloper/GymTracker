@@ -11,7 +11,7 @@ const NAV_ITEMS = [
   { to: '/rutinas', label: 'Rutinas', Icon: IconDumbbell, end: false },
   { to: '/ejercicios', label: 'Ejercicios', Icon: IconList, end: false },
   { to: '/historial', label: 'Historial', Icon: IconHistory, end: false },
-  { to: '/prs', label: 'PRs', Icon: IconTrophy, end: false },
+  { to: '/logros', label: 'Logros', Icon: IconTrophy, end: false },
 ] as const
 
 export function Layout() {

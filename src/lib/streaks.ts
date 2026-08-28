@@ -28,6 +28,43 @@ export function countSessionsThisWeek(sessions: WorkoutSession[], now: number = 
 }
 
 /**
+ * Nº total de semanas (no necesariamente consecutivas) en las que se cumplió `weeklyGoal`, en
+ * todo el historial (Fase 28.2: familia de logros "cumplir el objetivo semanal N veces"). A
+ * diferencia de `computeWeeklyStreak`, no se rompe con una semana floja: solo cuenta.
+ */
+export function countWeeksMeetingGoal(sessions: WorkoutSession[], weeklyGoal: number): number {
+  if (weeklyGoal <= 0) return 0
+  const counts = countSessionsByWeek(sessions)
+  let met = 0
+  for (const count of counts.values()) {
+    if (count >= weeklyGoal) met++
+  }
+  return met
+}
+
+/**
+ * Fecha (fin de la última sesión) de la semana en la que se cumplió el objetivo por N-ésima vez,
+ * en orden cronológico — para poder fechar el logro correspondiente (Fase 28.2). `undefined` si
+ * no se ha llegado a esa vez todavía.
+ */
+export function dateOfNthGoalMet(sessions: WorkoutSession[], weeklyGoal: number, n: number): number | undefined {
+  if (weeklyGoal <= 0 || n <= 0) return undefined
+  const counts = countSessionsByWeek(sessions)
+  const qualifyingWeeks = [...counts.entries()]
+    .filter(([, count]) => count >= weeklyGoal)
+    .map(([weekStart]) => weekStart)
+    .sort((a, b) => a - b)
+  const nthWeekStart = qualifyingWeeks[n - 1]
+  if (nthWeekStart === undefined) return undefined
+
+  const weekEnd = nthWeekStart + MS_PER_WEEK
+  const sessionsInWeek = sessions.filter(
+    (s) => s.endTime !== undefined && s.date >= nthWeekStart && s.date < weekEnd,
+  )
+  return sessionsInWeek.length > 0 ? Math.max(...sessionsInWeek.map((s) => s.endTime!)) : undefined
+}
+
+/**
  * Racha actual, en semanas consecutivas cumpliendo `weeklyGoal` (Fase 12.2, MEJORAS.md). La
  * semana en curso no rompe la racha solo por no haber llegado aún al objetivo — si ya lo
  * cumple, cuenta; si no, simplemente se ignora y se empieza a contar desde la anterior.

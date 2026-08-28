@@ -5,6 +5,7 @@ import { ThemeProvider } from './context/ThemeContext'
 import { ConfirmProvider } from './context/ConfirmProvider'
 import { ActiveWorkoutProvider } from './context/ActiveWorkoutContext'
 import { requestPersistentStorage } from './lib/persistStorage'
+import { reconcileAchievementUnlocks } from './db/db'
 import { useNotificationScheduler } from './hooks/useNotificationScheduler'
 import { Layout } from './components/Layout'
 import { UpdatePrompt } from './components/UpdatePrompt'
@@ -12,7 +13,7 @@ import { Home } from './pages/Home'
 import { Routines } from './pages/Routines'
 import { History } from './pages/History'
 import { SessionDetail } from './pages/SessionDetail'
-import { Records } from './pages/Records'
+import { Achievements } from './pages/Achievements'
 import { Exercises } from './pages/Exercises'
 import { ExerciseDetail } from './pages/ExerciseDetail'
 import { RoutineEditor } from './pages/RoutineEditor'
@@ -36,7 +37,7 @@ const router = createBrowserRouter([
       { path: 'ejercicios/:id', element: <ExerciseDetail /> },
       { path: 'historial', element: <History /> },
       { path: 'historial/:id', element: <SessionDetail /> },
-      { path: 'prs', element: <Records /> },
+      { path: 'logros', element: <Achievements /> },
       { path: 'ajustes', element: <Settings /> },
     ],
   },
@@ -45,6 +46,10 @@ const router = createBrowserRouter([
 function App() {
   useEffect(() => {
     void requestPersistentStorage()
+    // Fase 28.2: registra en silencio los logros ya conseguidos que aún no tuvieran fecha
+    // guardada (primer arranque tras esta fase, o tras importar un backup antiguo) — no avisa de
+    // ellos, solo los pone al día para que a partir de ahora "recién conseguido" sea de verdad.
+    void reconcileAchievementUnlocks()
   }, [])
   useNotificationScheduler()
 

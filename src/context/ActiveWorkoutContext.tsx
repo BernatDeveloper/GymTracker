@@ -11,8 +11,10 @@ import {
   recordRestSeconds,
   reorderSessionExercises,
   setSessionExerciseSkipped,
+  setSessionUnlockedAchievements,
   startWorkoutSession,
   substituteSessionExercise,
+  unlockNewAchievements,
 } from '../db/db'
 import { useActiveSession } from '../hooks/useActiveSession'
 import { useRoutine } from '../hooks/useRoutine'
@@ -177,6 +179,15 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
     setRest(null)
     await finishWorkoutSession(session.id)
     await recalculateRecordsForSession(session.id)
+    // Fase 28.2: mismo momento que el recálculo de récords — es el punto natural en el que
+    // "volumen acumulado", "entrenos totales", etc. pueden haber cruzado un nuevo hito.
+    const unlocked = await unlockNewAchievements()
+    if (unlocked.length > 0) {
+      await setSessionUnlockedAchievements(
+        session.id,
+        unlocked.map((a) => a.id),
+      )
+    }
   }
 
   async function moveExercise(order: number, direction: -1 | 1) {

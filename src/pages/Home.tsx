@@ -20,17 +20,19 @@ export function Home() {
   const settings = useSettings()
   const weeklyGoal = settings.weeklyGoal ?? 3
 
+  // Fase 28.1: los PRs se consultan en la pestaña Logros; aquí se resume el progreso de logros
+  // en su lugar, para que la fila de estadísticas no se quede coja.
+  const achievements = sessions && records ? computeAchievements(sessions, records, weeklyGoal) : []
   const stats = [
     { label: 'Entrenos', value: sessions?.length ?? 0 },
     { label: 'Racha', value: sessions ? computeWeeklyStreak(sessions, weeklyGoal) : 0 },
-    { label: 'PRs', value: records?.length ?? 0 },
+    { label: 'Logros', value: achievements.filter((a) => a.achieved).length },
   ]
 
   const thisWeekCount = sessions ? countSessionsThisWeek(sessions) : 0
   const weeklyProgress = Math.min(1, weeklyGoal > 0 ? thisWeekCount / weeklyGoal : 0)
 
-  const latestAchievement =
-    sessions && records ? findLatestAchievement(computeAchievements(sessions, records, weeklyGoal)) : null
+  const latestAchievement = findLatestAchievement(achievements)
 
   return (
     // Aparición escalonada de cards al entrar en Home (Fase 21.3): breve, una vez al montar.
@@ -95,18 +97,20 @@ export function Home() {
       </motion.section>
 
       {latestAchievement && (
-        <motion.div
-          variants={staggerItem}
-          className="flex items-center gap-3 rounded-2xl border border-accent bg-accent/10 p-4"
-        >
-          <IconTrophy className="size-6 shrink-0 text-accent" />
-          <div>
-            <p className="text-xs font-medium text-accent">Último logro</p>
-            <p className="font-medium">{latestAchievement.title}</p>
-            {latestAchievement.achievedAt != null && (
-              <p className="text-xs text-ink-muted">{formatDate(latestAchievement.achievedAt)}</p>
-            )}
-          </div>
+        <motion.div variants={staggerItem}>
+          <Link
+            to="/logros"
+            className="flex items-center gap-3 rounded-2xl border border-accent bg-accent/10 p-4"
+          >
+            <IconTrophy className="size-6 shrink-0 text-accent" />
+            <div>
+              <p className="text-xs font-medium text-accent">Último logro</p>
+              <p className="font-medium">{latestAchievement.title}</p>
+              {latestAchievement.achievedAt != null && (
+                <p className="text-xs text-ink-muted">{formatDate(latestAchievement.achievedAt)}</p>
+              )}
+            </div>
+          </Link>
         </motion.div>
       )}
 

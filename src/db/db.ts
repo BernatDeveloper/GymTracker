@@ -5,9 +5,11 @@ import type { Routine, RoutineExercise } from '../types/routine'
 import type { SessionExercise, SetLog, WorkoutSession } from '../types/session'
 import type { PersonalRecord } from '../types/record'
 import type { BodyWeightEntry } from '../types/bodyWeight'
+import type { AchievementUnlock } from '../types/achievementUnlock'
 import { BACKUP_VERSION, type Backup } from '../types/backup'
 import { SEED_EXERCISES } from '../seed/exercises'
 import { computeBestForExercise, mergeSetIntoBest, recordImproved } from '../lib/personalRecords'
+import { computeAchievements, type Achievement } from '../lib/achievements'
 import {
   getBackupSchemaVersion,
   isBackupSchemaSupported,
@@ -101,6 +103,15 @@ export const DEFAULT_SETTINGS: Settings = {
  * Sin versión nueva — `sessions.exercises[].sets[]` gana `bodyWeightUsed`/`extraLoad` (Fase
  * 25.2): opcionales, sin índice, presentes solo en series de ejercicios de peso corporal. Mismo
  * razonamiento de siempre para campos aditivos.
+ *
+ * v8 — nueva tabla `achievementUnlocks` (fecha del primer desbloqueo de cada logro, MEJORAS-5.md
+ * Fase 28.2). Tabla nueva y vacía: no hace falta `.upgrade()` — los logros ya conseguidos antes
+ * de esta fase se registran solos, sin avisar de ellos, la primera vez que arranca la app
+ * (`reconcileAchievementUnlocks()` en `App.tsx`), igual que ya hacía `db.on('populate')` con el
+ * catálogo de ejercicios semilla.
+ *
+ * Sin versión nueva — `sessions` gana `unlockedAchievementIds` (Fase 28.2): opcional, sin
+ * índice, mismo patrón que `prExerciseIds` (Fase 12.1).
  */
 class GymTrackerDB extends Dexie {
   settings!: Table<SettingsRow, number>
@@ -109,6 +120,7 @@ class GymTrackerDB extends Dexie {
   sessions!: Table<WorkoutSession, string>
   records!: Table<PersonalRecord, string>
   bodyWeights!: Table<BodyWeightEntry, string>
+  achievementUnlocks!: Table<AchievementUnlock, string>
 
   constructor() {
     super('gymtracker')
@@ -152,6 +164,9 @@ class GymTrackerDB extends Dexie {
             exercise.isBodyweight = false
           })
       })
+    this.version(8).stores({
+      achievementUnlocks: 'id',
+    })
 
     // Se dispara una única vez, cuando la base de datos se crea por primera vez
     // (a diferencia de comprobar `count() === 0` desde React, esto no tiene condición
@@ -545,6 +560,57 @@ export async function recalculateRecordsForSession(sessionId: string): Promise<s
   return improved
 }
 
+// ---- Fase 28.2 (MEJORAS-5.md): logros --------------------------------------------------------
+
+async function computeCurrentAchievements(): Promise<Achievement[]> {
+  const [sessions, records, settingsRow] = await Promise.all([
+    db.sessions.toArray(),
+    db.records.toArray(),
+    db.settings.get(SETTINGS_ID),
+  ])
+  const weeklyGoal = settingsRow?.weeklyGoal ?? DEFAULT_SETTINGS.weeklyGoal ?? 3
+  return computeAchievements(sessions, records, weeklyGoal)
+}
+
+/** Logros ya conseguidos que todavía no tienen fila en `achievementUnlocks`, y los registra. */
+async function catchUpAchievementUnlocks(): Promise<Achievement[]> {
+  const [achievements, existingIds] = await Promise.all([
+    computeCurrentAchievements(),
+    db.achievementUnlocks.toCollection().primaryKeys(),
+  ])
+  const existing = new Set(existingIds as string[])
+  const newlyAchieved = achievements.filter((a) => a.achieved && !existing.has(a.id))
+  if (newlyAchieved.length === 0) return []
+
+  await db.achievementUnlocks.bulkAdd(
+    newlyAchieved.map((a) => ({ id: a.id, achievedAt: a.achievedAt ?? Date.now() })),
+  )
+  return newlyAchieved
+}
+
+/**
+ * Pone al día `achievementUnlocks` con los logros ya conseguidos que aún no se hubieran
+ * registrado (alta de la app tras esta fase, o tras importar un backup de antes de que
+ * existiera este caché), SIN devolver nada para celebrar: son logros de antes, no algo recién
+ * conseguido en este momento.
+ */
+export async function reconcileAchievementUnlocks(): Promise<void> {
+  await catchUpAchievementUnlocks()
+}
+
+/**
+ * Igual que `reconcileAchievementUnlocks`, pero para llamar justo al terminar un entreno (Fase
+ * 28.2): devuelve los logros recién conseguidos para poder celebrarlos, como el "¡Nuevo PR!".
+ */
+export async function unlockNewAchievements(): Promise<Achievement[]> {
+  return catchUpAchievementUnlocks()
+}
+
+/** Anota en la sesión qué logros se acaban de desbloquear al terminarla, para el resumen. */
+export async function setSessionUnlockedAchievements(sessionId: string, achievementIds: string[]) {
+  await db.sessions.update(sessionId, { unlockedAchievementIds: achievementIds })
+}
+
 /**
  * Recalcula desde cero el récord de un ejercicio a partir del historial ACTUAL, sin comparar
  * con el caché existente (a diferencia de `recalculateRecordsForSession`, que solo puede
@@ -610,7 +676,7 @@ export async function deleteRecord(exerciseId: string) {
 export async function resetAllData() {
   await db.transaction(
     'rw',
-    [db.settings, db.exercises, db.routines, db.sessions, db.records, db.bodyWeights],
+    [db.settings, db.exercises, db.routines, db.sessions, db.records, db.bodyWeights, db.achievementUnlocks],
     async () => {
       await Promise.all([
         db.settings.clear(),
@@ -619,6 +685,7 @@ export async function resetAllData() {
         db.sessions.clear(),
         db.records.clear(),
         db.bodyWeights.clear(),
+        db.achievementUnlocks.clear(),
       ])
       await db.exercises.bulkAdd(SEED_EXERCISES)
     },
@@ -626,13 +693,14 @@ export async function resetAllData() {
 }
 
 export async function exportBackup(): Promise<Backup> {
-  const [exercises, routines, sessions, records, settings, bodyWeights] = await Promise.all([
+  const [exercises, routines, sessions, records, settings, bodyWeights, achievementUnlocks] = await Promise.all([
     db.exercises.toArray(),
     db.routines.toArray(),
     db.sessions.toArray(),
     db.records.toArray(),
     db.settings.toArray(),
     db.bodyWeights.toArray(),
+    db.achievementUnlocks.toArray(),
   ])
   return {
     version: BACKUP_VERSION,
@@ -645,6 +713,7 @@ export async function exportBackup(): Promise<Backup> {
     records,
     settings,
     bodyWeights,
+    achievementUnlocks,
   }
 }
 
@@ -676,7 +745,7 @@ export async function importBackupReplace(data: unknown): Promise<void> {
 
   await db.transaction(
     'rw',
-    [db.exercises, db.routines, db.sessions, db.records, db.settings, db.bodyWeights],
+    [db.exercises, db.routines, db.sessions, db.records, db.settings, db.bodyWeights, db.achievementUnlocks],
     async () => {
       await Promise.all([
         db.exercises.clear(),
@@ -685,6 +754,7 @@ export async function importBackupReplace(data: unknown): Promise<void> {
         db.records.clear(),
         db.settings.clear(),
         db.bodyWeights.clear(),
+        db.achievementUnlocks.clear(),
       ])
       await Promise.all([
         db.exercises.bulkAdd(backup.exercises),
@@ -693,9 +763,13 @@ export async function importBackupReplace(data: unknown): Promise<void> {
         db.records.bulkAdd(backup.records),
         db.settings.bulkAdd(backup.settings),
         db.bodyWeights.bulkAdd(backup.bodyWeights ?? []),
+        db.achievementUnlocks.bulkAdd(backup.achievementUnlocks ?? []),
       ])
     },
   )
+  // Backups de antes de la Fase 28.2 no traen `achievementUnlocks`: registra en silencio los que
+  // ya estén conseguidos con los datos recién importados, sin avisar de ellos como "recién conseguidos".
+  await reconcileAchievementUnlocks()
 }
 
 /** Añade a `table` las filas de `incoming` cuyo `idField` no exista ya (no duplica lo existente). */
@@ -714,11 +788,17 @@ async function addMissingById<T>(table: Table<T, string>, incoming: T[], idField
 export async function importBackupMerge(data: unknown): Promise<void> {
   const backup = validateBackupForImport(data)
 
-  await db.transaction('rw', db.exercises, db.routines, db.sessions, db.records, db.bodyWeights, async () => {
-    await addMissingById(db.exercises, backup.exercises, 'id')
-    await addMissingById(db.routines, backup.routines, 'id')
-    await addMissingById(db.sessions, backup.sessions, 'id')
-    await addMissingById(db.records, backup.records, 'exerciseId')
-    await addMissingById(db.bodyWeights, backup.bodyWeights ?? [], 'id')
-  })
+  await db.transaction(
+    'rw',
+    [db.exercises, db.routines, db.sessions, db.records, db.bodyWeights, db.achievementUnlocks],
+    async () => {
+      await addMissingById(db.exercises, backup.exercises, 'id')
+      await addMissingById(db.routines, backup.routines, 'id')
+      await addMissingById(db.sessions, backup.sessions, 'id')
+      await addMissingById(db.records, backup.records, 'exerciseId')
+      await addMissingById(db.bodyWeights, backup.bodyWeights ?? [], 'id')
+      await addMissingById(db.achievementUnlocks, backup.achievementUnlocks ?? [], 'id')
+    },
+  )
+  await reconcileAchievementUnlocks()
 }
