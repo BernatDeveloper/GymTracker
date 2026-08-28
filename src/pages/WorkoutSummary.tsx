@@ -14,15 +14,9 @@ import {
   volumeByMuscleGroup,
 } from '../lib/workoutStats'
 import { computeAchievements } from '../lib/achievements'
+import { shareOrDownloadWorkoutPdf } from '../lib/pdf/shareWorkoutPdf'
 import { MUSCLE_GROUP_LABELS } from '../lib/exerciseLabels'
 import { IconCheck, IconShare, IconTrophy } from '../components/icons'
-import type { WorkoutSession } from '../types/session'
-
-function buildShareText(session: WorkoutSession, volume: number, minutes: number | null): string {
-  const lines = [`${session.routineName} — GymTracker`, `Volumen: ${volume.toLocaleString('es-ES')} kg`]
-  if (minutes != null) lines.push(`Duración: ${formatDurationMinutes(minutes)}`)
-  return lines.join('\n')
-}
 
 export function WorkoutSummary() {
   const { id } = useParams<{ id: string }>()
@@ -36,7 +30,7 @@ export function WorkoutSummary() {
     () => new Map((allExercises ?? []).map((exercise) => [exercise.id, exercise])),
     [allExercises],
   )
-  const [shareStatus, setShareStatus] = useState<'idle' | 'copied'>('idle')
+  const [shareStatus, setShareStatus] = useState<'idle' | 'busy' | 'shared' | 'downloaded' | 'error'>('idle')
 
   // Fase 28.2: logros desbloqueados justo al terminar ESTE entreno (guardados en la propia
   // sesión al finalizar, igual que `prExerciseIds`), para celebrarlos aquí como el "PRs de hoy".
@@ -70,22 +64,26 @@ export function WorkoutSummary() {
   const comparison = allSessions ? compareToPreviousSession(session, allSessions) : null
   const prExerciseIds = session.prExerciseIds ?? []
   const prRecords = records?.filter((record) => prExerciseIds.includes(record.exerciseId)) ?? []
-  const canShare = typeof navigator.share === 'function'
 
   async function handleShare() {
-    if (!session) return
-    const text = buildShareText(session, volume, minutes)
-    if (canShare) {
-      try {
-        await navigator.share({ title: 'GymTracker', text })
-      } catch {
-        // el usuario ha cancelado el cuadro de compartir: no hacer nada
-      }
+    if (!session || !allExercises) return
+    setShareStatus('busy')
+    const result = await shareOrDownloadWorkoutPdf({
+      session,
+      exercisesById,
+      volume,
+      minutes,
+      avgRest,
+      muscleBreakdown,
+      prRecords,
+      comparison,
+    })
+    if (result === 'cancelled') {
+      setShareStatus('idle')
       return
     }
-    await navigator.clipboard?.writeText(text)
-    setShareStatus('copied')
-    setTimeout(() => setShareStatus('idle'), 2000)
+    setShareStatus(result === 'shared' || result === 'downloaded' ? result : 'error')
+    setTimeout(() => setShareStatus('idle'), 2500)
   }
 
   return (
@@ -210,10 +208,19 @@ export function WorkoutSummary() {
         <button
           type="button"
           onClick={handleShare}
-          className="flex items-center justify-center gap-2 rounded-2xl border border-border py-3 text-sm font-semibold text-ink transition-colors hover:bg-surface-2"
+          disabled={shareStatus === 'busy'}
+          className="flex items-center justify-center gap-2 rounded-2xl border border-border py-3 text-sm font-semibold text-ink transition-colors hover:bg-surface-2 disabled:opacity-50"
         >
           <IconShare className="size-4" />
-          {shareStatus === 'copied' ? 'Copiado' : canShare ? 'Compartir resumen' : 'Copiar resumen'}
+          {shareStatus === 'busy'
+            ? 'Generando PDF…'
+            : shareStatus === 'shared'
+              ? 'Compartido'
+              : shareStatus === 'downloaded'
+                ? 'Descargado'
+                : shareStatus === 'error'
+                  ? 'No se pudo generar el PDF'
+                  : 'Compartir PDF'}
         </button>
         <Link
           to={`/historial/${session.id}`}
