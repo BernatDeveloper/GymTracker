@@ -87,30 +87,6 @@ export function computeWeeklyStreak(sessions: WorkoutSession[], weeklyGoal: numb
   return streak
 }
 
-/** Días que quedan (contando hoy) hasta que termine la semana ISO en curso. */
-export function daysLeftInWeek(now: number = Date.now()): number {
-  const isoDayIndex = (new Date(now).getDay() + 6) % 7 // 0 = lunes … 6 = domingo
-  return 7 - isoDayIndex
-}
-
-/**
- * Si el usuario está a punto de perder una racha activa (Fase 13.3, MEJORAS.md: "empujón si se
- * rompe una racha"): quedan pocos días de la semana en curso, todavía no ha llegado al objetivo,
- * y venía de al menos una semana cumpliéndolo — si nunca hubo racha, no hay nada que perder.
- */
-export function isStreakAtRisk(
-  sessions: WorkoutSession[],
-  weeklyGoal: number,
-  now: number = Date.now(),
-  riskWindowDays: number = 2,
-): boolean {
-  if (weeklyGoal <= 0) return false
-  if (countSessionsThisWeek(sessions, now) >= weeklyGoal) return false
-  if (daysLeftInWeek(now) > riskWindowDays) return false
-  const priorStreak = computeWeeklyStreak(sessions, weeklyGoal, computeWeekStart(now) - 1)
-  return priorStreak > 0
-}
-
 /** La racha más larga que se ha llegado a tener nunca (para hitos/logros, no cambia con el tiempo). */
 export function computeMaxWeeklyStreakEver(sessions: WorkoutSession[], weeklyGoal: number): number {
   if (weeklyGoal <= 0) return 0

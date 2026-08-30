@@ -33,11 +33,6 @@ export const DEFAULT_SETTINGS: Settings = {
   progressionEnabled: false,
   progressionIncrementKg: 2.5,
   weeklyGoal: 3,
-  notifyRestEnd: true,
-  reminderEnabled: false,
-  reminderDays: [1, 3, 5],
-  reminderTime: '18:00',
-  streakNudgeEnabled: true,
   backupReminderDays: 14,
   timePrepCountdownSeconds: 3,
 }
@@ -120,6 +115,14 @@ export const DEFAULT_SETTINGS: Settings = {
  *      solo para poder colgar el `.upgrade()` — pero SÍ hace falta migración: `SEED_EXERCISES`
  *      solo siembra una base de datos nueva (`db.on('populate')`), así que quien ya tuviera la
  *      app instalada no vería estos cambios sin tocar sus filas ya existentes a mano.
+ *
+ * v10 — se retiran las notificaciones programadas (recordatorio de entreno y aviso de racha en
+ *       riesgo, MEJORAS-9.md Fase 34.5) y la descripción de las rutinas (Fase 34.3). No cambia
+ *       ningún índice — `.stores({})` solo para poder colgar el `.upgrade()` — pero SÍ hace
+ *       falta migración: quita de `settings` los campos `notifyRestEnd`, `reminderEnabled`,
+ *       `reminderDays`, `reminderTime` y `streakNudgeEnabled`, y de cada `routine` el campo
+ *       `description`. Sin esto, esos campos se quedarían huérfanos en disco (nadie los borra
+ *       solo por dejar de leerlos) y el backup exportado seguiría arrastrándolos indefinidamente.
  */
 class GymTrackerDB extends Dexie {
   settings!: Table<SettingsRow, number>
@@ -199,6 +202,29 @@ class GymTrackerDB extends Dexie {
             isBodyweight: true,
           })
         }
+      })
+    this.version(10)
+      .stores({})
+      .upgrade(async (tx) => {
+        // Retira los ajustes de notificaciones programadas (Fase 34.5): campos opcionales, así
+        // que basta con borrarlos, no con rellenarlos con un valor por defecto.
+        await tx
+          .table('settings')
+          .toCollection()
+          .modify((settings) => {
+            delete settings.notifyRestEnd
+            delete settings.reminderEnabled
+            delete settings.reminderDays
+            delete settings.reminderTime
+            delete settings.streakNudgeEnabled
+          })
+        // Retira la descripción de las rutinas (Fase 34.3): igual de opcional, mismo tratamiento.
+        await tx
+          .table('routines')
+          .toCollection()
+          .modify((routine) => {
+            delete routine.description
+          })
       })
 
     // Se dispara una única vez, cuando la base de datos se crea por primera vez
@@ -282,7 +308,6 @@ export async function restoreExercise(exerciseId: string) {
 
 interface RoutineInput {
   name: string
-  description?: string
   exercises: RoutineExercise[]
 }
 

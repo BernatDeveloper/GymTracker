@@ -18,10 +18,8 @@ import {
 } from '../db/db'
 import { useActiveSession } from '../hooks/useActiveSession'
 import { useRoutine } from '../hooks/useRoutine'
-import { useSettings } from '../hooks/useSettings'
 import { buildWorkoutPlan, type PlannableExercise } from '../lib/workoutPlan'
 import { playRestEndSound, primeAudio } from '../lib/sound'
-import { notifyRestEnd } from '../lib/notifications'
 import { ActiveWorkoutContext, type Celebration, type CompleteSetInput, type RestState } from './active-workout-context'
 import type { Routine } from '../types/routine'
 import type { SessionExercise, SetLog } from '../types/session'
@@ -36,7 +34,6 @@ function hasTargets(exercise: SessionExercise): exercise is SessionExercise & Pl
 export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
   const session = useActiveSession()
   const routine = useRoutine(session?.routineId)
-  const settings = useSettings()
   const [rest, setRest] = useState<RestState | null>(null)
   const [celebration, setCelebration] = useState<Celebration | null>(null)
 
@@ -102,7 +99,6 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
     if (alert) {
       playRestEndSound()
       navigator.vibrate?.([200, 100, 200])
-      notifyRestEnd(settings)
     }
   }
 

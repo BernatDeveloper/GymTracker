@@ -71,7 +71,6 @@ export function ExerciseForm({ exercise, onSaved }: ExerciseFormProps) {
           value={name}
           onChange={(event) => setName(event.target.value)}
           required
-          autoFocus
           placeholder="p. ej. Press inclinado con barra"
           className="rounded-xl border border-border bg-canvas px-3 py-2.5 text-ink focus-visible:outline-2 focus-visible:outline-accent"
         />

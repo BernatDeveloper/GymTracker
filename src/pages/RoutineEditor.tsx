@@ -68,7 +68,6 @@ export function RoutineEditor() {
   )
 
   const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
   const [exercises, setExercises] = useState<RoutineExercise[]>([])
   const [pickerOpen, setPickerOpen] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -77,7 +76,6 @@ export function RoutineEditor() {
   useEffect(() => {
     if (isEditing && routine && !initialized.current) {
       setName(routine.name)
-      setDescription(routine.description ?? '')
       setExercises(withLocalIds(routine.exercises))
       initialized.current = true
     }
@@ -164,7 +162,7 @@ export function RoutineEditor() {
     if (!trimmedName) return
 
     setSaving(true)
-    const input = { name: trimmedName, description: description.trim() || undefined, exercises }
+    const input = { name: trimmedName, exercises }
     if (isEditing && id) {
       await updateRoutine(id, input)
     } else {
@@ -199,19 +197,6 @@ export function RoutineEditor() {
           required
           placeholder="p. ej. Día Push"
           className="rounded-xl border border-border bg-surface px-3 py-2.5 text-ink focus-visible:outline-2 focus-visible:outline-accent"
-        />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="routine-description" className="text-sm font-medium text-ink-muted">
-          Descripción <span className="font-normal">(opcional)</span>
-        </label>
-        <textarea
-          id="routine-description"
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          rows={2}
-          className="resize-none rounded-xl border border-border bg-surface px-3 py-2.5 text-ink focus-visible:outline-2 focus-visible:outline-accent"
         />
       </div>
 

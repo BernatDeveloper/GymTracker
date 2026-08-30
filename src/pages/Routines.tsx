@@ -141,7 +141,6 @@ export function Routines() {
             >
             <Link to={`/rutinas/${routine.id}/editar`} className="block">
               <p className="font-display text-2xl">{routine.name}</p>
-              {routine.description && <p className="text-sm text-ink-muted">{routine.description}</p>}
               <p className="mt-1 text-sm text-ink-muted">
                 {routine.exercises.length} ejercicio{routine.exercises.length === 1 ? '' : 's'}
               </p>

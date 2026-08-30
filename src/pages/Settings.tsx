@@ -13,12 +13,6 @@ import { useSettings } from '../hooks/useSettings'
 import { useLatestBodyWeight } from '../hooks/useBodyWeight'
 import { useSessions } from '../hooks/useSessions'
 import { useConfirm } from '../hooks/useConfirm'
-import {
-  getNotificationPermission,
-  requestNotificationPermission,
-  showTestNotification,
-  type NotificationPermissionState,
-} from '../lib/notifications'
 import { getStorageStatus, requestPersistentStorage, type StorageStatus } from '../lib/persistStorage'
 import { computeWeeklyStreak } from '../lib/streaks'
 import { backupFilename, exportBackupNow } from '../lib/backupExport'
@@ -26,7 +20,7 @@ import { canShareJsonFile, shareJsonFile } from '../lib/fileExport'
 import { formatBytes, formatRelativeDays } from '../lib/format'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { Switch } from '../components/Switch'
-import { IconBell, IconDownload, IconShare, IconTrash, IconUpload } from '../components/icons'
+import { IconDownload, IconShare, IconTrash, IconUpload } from '../components/icons'
 
 type Status = { kind: 'idle' } | { kind: 'success'; message: string } | { kind: 'error'; message: string }
 type ImportMode = 'replace' | 'merge'
@@ -42,24 +36,12 @@ const BACKUP_REMINDER_MAX_DAYS = 60
 const TIME_PREP_MIN = 0
 const TIME_PREP_MAX = 10
 
-const REMINDER_DAY_OPTIONS: { value: number; label: string }[] = [
-  { value: 1, label: 'L' },
-  { value: 2, label: 'M' },
-  { value: 3, label: 'X' },
-  { value: 4, label: 'J' },
-  { value: 5, label: 'V' },
-  { value: 6, label: 'S' },
-  { value: 0, label: 'D' },
-]
-
 export function Settings() {
   const settings = useSettings()
   const confirm = useConfirm()
   const navigate = useNavigate()
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [permission, setPermission] = useState<NotificationPermissionState>(() => getNotificationPermission())
-  const [testSent, setTestSent] = useState(false)
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null)
   const [importMode, setImportMode] = useState<ImportMode>('replace')
   const [canShareBackup] = useState(() => canShareJsonFile('{}', backupFilename()))
@@ -94,44 +76,6 @@ export function Settings() {
   async function handleRequestPersistence() {
     await requestPersistentStorage()
     await refreshStorageStatus()
-  }
-
-  // Reacciona si el usuario cambia el permiso desde los ajustes del navegador mientras la app
-  // está abierta (p. ej. lo revoca desde el candado de la barra de direcciones). La Permissions
-  // API usa su propio vocabulario ('granted' | 'denied' | 'prompt'), distinto del de
-  // `Notification.permission` ('granted' | 'denied' | 'default'): hay que traducir 'prompt' a
-  // 'default' o ningún bloque de la UI de abajo coincidiría con ese estado.
-  useEffect(() => {
-    if (!navigator.permissions?.query) return
-    let subscription: PermissionStatus | undefined
-    const toPermissionState = (state: PermissionState): NotificationPermissionState =>
-      state === 'prompt' ? 'default' : state
-
-    navigator.permissions
-      .query({ name: 'notifications' as PermissionName })
-      .then((result) => {
-        subscription = result
-        setPermission(toPermissionState(result.state))
-        result.onchange = () => setPermission(toPermissionState(result.state))
-      })
-      .catch(() => {
-        // Safari y algunos navegadores no exponen 'notifications' en la Permissions API: nos
-        // quedamos con el valor leído al montar, sin reactividad extra.
-      })
-    return () => {
-      if (subscription) subscription.onchange = null
-    }
-  }, [])
-
-  async function handleEnableNotifications() {
-    const result = await requestNotificationPermission()
-    setPermission(result)
-  }
-
-  async function handleTestNotification() {
-    await showTestNotification()
-    setTestSent(true)
-    setTimeout(() => setTestSent(false), 3000)
   }
 
   /**
@@ -176,12 +120,6 @@ export function Settings() {
     }
 
     await updateSettings({ weeklyGoal: next })
-  }
-
-  function toggleReminderDay(day: number) {
-    const current = settings.reminderDays ?? []
-    const next = current.includes(day) ? current.filter((d) => d !== day) : [...current, day].sort()
-    void updateSettings({ reminderDays: next })
   }
 
   async function buildBackupJson() {
@@ -278,44 +216,11 @@ export function Settings() {
     <div className="flex flex-col gap-5 py-6">
       <p className="font-display text-3xl">Ajustes</p>
 
-      <section className="rounded-2xl border border-border bg-surface p-4">
-        <p className="font-medium">Tema</p>
-        <p className="text-sm text-ink-muted">Claro, oscuro o según el sistema</p>
-        <div className="mt-3">
-          <ThemeToggle />
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-border bg-surface p-4">
-        <p className="font-medium">Objetivo semanal</p>
-        <p className="text-sm text-ink-muted">Entrenos por semana para la racha y el progreso en Inicio</p>
-        <div className="mt-3 flex items-center justify-between pl-1">
-          <span className="text-xs text-ink-muted">Entrenos / semana</span>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              aria-label="Menos entrenos por semana"
-              onClick={() => handleWeeklyGoalChange(-1)}
-              className="flex size-8 items-center justify-center rounded-full border border-border text-ink"
-            >
-              −
-            </button>
-            <span className="w-4 text-center font-display text-lg tabular-nums">{settings.weeklyGoal}</span>
-            <button
-              type="button"
-              aria-label="Más entrenos por semana"
-              onClick={() => handleWeeklyGoalChange(1)}
-              className="flex size-8 items-center justify-center rounded-full border border-border text-ink"
-            >
-              +
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* Fase 31.4: control propio en vez del teclado numérico del entreno (NumberField) — ese
-          está pensado para su tarjeta compacta de dos columnas en la sesión en vivo, no para ir
-          suelto junto a un botón "Guardar"; aquí desentonaba (± y pasos descolocados). */}
+      {/* Fase 34.6: primera sección de Ajustes — es lo que más se consulta/actualiza a diario
+          para quien entrena ejercicios de peso corporal. Fase 31.4: control propio en vez del
+          teclado numérico del entreno (NumberField) — ese está pensado para su tarjeta compacta
+          de dos columnas en la sesión en vivo, no para ir suelto junto a un botón "Guardar"; aquí
+          desentonaba (± y pasos descolocados). */}
       <section className="rounded-2xl border border-border bg-surface p-4">
         <p className="font-medium">Peso corporal</p>
         <p className="text-sm text-ink-muted">
@@ -351,6 +256,44 @@ export function Settings() {
             Última actualización: {formatRelativeDays(latestBodyWeight.date)}.
           </p>
         )}
+      </section>
+
+      {/* Fase 34.4: el tema ya no está en el menú principal, solo aquí. `ThemeToggle` es ya una
+          fila de ancho completo (etiqueta a la izquierda, icono a la derecha, con wrap), así que
+          no hace falta envolverla en nada extra. */}
+      <section className="rounded-2xl border border-border bg-surface p-4">
+        <p className="font-medium">Tema</p>
+        <p className="text-sm text-ink-muted">Claro, oscuro o según el sistema</p>
+        <div className="mt-3">
+          <ThemeToggle />
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-border bg-surface p-4">
+        <p className="font-medium">Objetivo semanal</p>
+        <p className="text-sm text-ink-muted">Entrenos por semana para la racha y el progreso en Inicio</p>
+        <div className="mt-3 flex items-center justify-between pl-1">
+          <span className="text-xs text-ink-muted">Entrenos / semana</span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Menos entrenos por semana"
+              onClick={() => handleWeeklyGoalChange(-1)}
+              className="flex size-8 items-center justify-center rounded-full border border-border text-ink"
+            >
+              −
+            </button>
+            <span className="w-4 text-center font-display text-lg tabular-nums">{settings.weeklyGoal}</span>
+            <button
+              type="button"
+              aria-label="Más entrenos por semana"
+              onClick={() => handleWeeklyGoalChange(1)}
+              className="flex size-8 items-center justify-center rounded-full border border-border text-ink"
+            >
+              +
+            </button>
+          </div>
+        </div>
       </section>
 
       <section className="rounded-2xl border border-border bg-surface p-4">
@@ -486,116 +429,6 @@ export function Settings() {
             </button>
           </div>
         </div>
-      </section>
-
-      <section className="rounded-2xl border border-border bg-surface p-4">
-        <div className="flex items-center gap-2">
-          <IconBell className="size-5 text-ink-muted" />
-          <p className="font-medium">Notificaciones</p>
-        </div>
-
-        {permission === 'unsupported' && (
-          <p className="mt-2 text-sm text-ink-muted">
-            Este navegador no admite notificaciones. El cronómetro sigue avisando con sonido y
-            vibración mientras la app esté abierta.
-          </p>
-        )}
-
-        {permission === 'denied' && (
-          <p className="mt-2 text-sm text-ink-muted">
-            Las notificaciones están bloqueadas para GymTracker. Actívalas desde los ajustes de
-            notificaciones del navegador o del sistema si quieres recibir avisos.
-          </p>
-        )}
-
-        {permission === 'default' && (
-          <>
-            <p className="mt-2 text-sm text-ink-muted">
-              Avisa del fin del descanso, de tu recordatorio de entreno y si estás a punto de
-              perder la racha.
-            </p>
-            <button
-              type="button"
-              onClick={handleEnableNotifications}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-2.5 text-sm font-semibold text-accent-ink transition-transform active:scale-[0.98]"
-            >
-              <IconBell className="size-4" />
-              Activar notificaciones
-            </button>
-          </>
-        )}
-
-        {permission === 'granted' && (
-          <div className="mt-3 flex flex-col gap-4">
-            <Switch
-              checked={settings.notifyRestEnd ?? true}
-              onChange={(checked) => updateSettings({ notifyRestEnd: checked })}
-              label="Aviso de fin de descanso"
-              description="Complementa el sonido y la vibración cuando la pantalla está apagada"
-            />
-
-            <Switch
-              checked={settings.reminderEnabled ?? false}
-              onChange={(checked) => updateSettings({ reminderEnabled: checked })}
-              label="Recordatorio de entreno"
-              description="Un aviso en los días y la hora que elijas"
-            />
-            {settings.reminderEnabled && (
-              <div className="flex flex-col gap-3 pl-1">
-                <div className="flex items-center justify-between gap-2">
-                  {REMINDER_DAY_OPTIONS.map((day) => {
-                    const active = (settings.reminderDays ?? []).includes(day.value)
-                    return (
-                      <button
-                        key={day.value}
-                        type="button"
-                        aria-pressed={active}
-                        aria-label={`Recordar ${day.label}`}
-                        onClick={() => toggleReminderDay(day.value)}
-                        className={`flex size-8 items-center justify-center rounded-full text-xs font-semibold transition-colors ${
-                          active ? 'bg-accent text-accent-ink' : 'border border-border text-ink-muted'
-                        }`}
-                      >
-                        {day.label}
-                      </button>
-                    )
-                  })}
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-ink-muted">Hora</span>
-                  <input
-                    type="time"
-                    value={settings.reminderTime ?? '18:00'}
-                    onChange={(event) => updateSettings({ reminderTime: event.target.value })}
-                    className="rounded-xl border border-border bg-surface px-3 py-2 text-ink focus-visible:outline-2 focus-visible:outline-accent"
-                  />
-                </div>
-              </div>
-            )}
-
-            <Switch
-              checked={settings.streakNudgeEnabled ?? true}
-              onChange={(checked) => updateSettings({ streakNudgeEnabled: checked })}
-              label="Aviso si voy a perder la racha"
-              description="Un empujón amable cuando quedan pocos días para cumplir el objetivo semanal"
-            />
-
-            <button
-              type="button"
-              onClick={handleTestNotification}
-              className="rounded-xl border border-border py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-surface-2"
-            >
-              {testSent ? 'Notificación enviada' : 'Enviar notificación de prueba'}
-            </button>
-          </div>
-        )}
-
-        <p className="mt-4 text-xs text-ink-muted">
-          En iPhone (Safari) las notificaciones solo funcionan con la app instalada en la
-          pantalla de inicio, y no hay vibración. El recordatorio de entreno y el aviso de racha
-          se comprueban mientras tienes la app abierta: sin un servidor propio, la web no puede
-          despertarla para avisar si llevas tiempo sin abrirla.
-        </p>
       </section>
 
       <section className="rounded-2xl border border-border bg-surface p-4">

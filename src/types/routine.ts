@@ -21,7 +21,6 @@ export interface RoutineExercise {
 export interface Routine {
   id: string
   name: string
-  description?: string
   exercises: RoutineExercise[]
   createdAt: number
   updatedAt: number

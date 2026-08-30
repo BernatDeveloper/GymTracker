@@ -6,7 +6,6 @@ import { ConfirmProvider } from './context/ConfirmProvider'
 import { ActiveWorkoutProvider } from './context/ActiveWorkoutContext'
 import { requestPersistentStorage } from './lib/persistStorage'
 import { reconcileAchievementUnlocks } from './db/db'
-import { useNotificationScheduler } from './hooks/useNotificationScheduler'
 import { Layout } from './components/Layout'
 import { UpdatePrompt } from './components/UpdatePrompt'
 import { Home } from './pages/Home'
@@ -53,7 +52,6 @@ function App() {
     // ellos, solo los pone al día para que a partir de ahora "recién conseguido" sea de verdad.
     void reconcileAchievementUnlocks()
   }, [])
-  useNotificationScheduler()
 
   return (
     // reducedMotion="user" (Fase 21): toda animación de Framer Motion de la app respeta

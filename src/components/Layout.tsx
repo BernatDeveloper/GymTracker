@@ -1,5 +1,4 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
-import { ThemeToggle } from './ThemeToggle'
 import { IconDumbbell, IconHistory, IconHome, IconList, IconSettings, IconTrophy } from './icons'
 import { useActiveWorkout } from '../hooks/useActiveWorkout'
 import { useWorkoutExitGuard } from '../hooks/useWorkoutExitGuard'
@@ -29,7 +28,6 @@ export function Layout() {
           GYM<span className="text-accent">TRACKER</span>
         </Link>
         <div className="flex items-center gap-2">
-          <ThemeToggle />
           <Link
             to="/ajustes"
             aria-label="Ajustes"

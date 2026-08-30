@@ -18,18 +18,6 @@ export interface Settings {
   /** Objetivo semanal de entrenos (Fase 12.2, MEJORAS.md), para la racha y el widget de la Home. */
   weeklyGoal?: number
   /**
-   * Notificaciones (Fase 13, MEJORAS.md). El permiso del navegador vive fuera de `Settings`
-   * (en `Notification.permission`); estos campos solo controlan qué avisos quiere el usuario
-   * cuando ese permiso ya está concedido.
-   */
-  notifyRestEnd?: boolean
-  reminderEnabled?: boolean
-  /** Días del recordatorio de entreno: 0 = domingo … 6 = sábado, como `Date.getDay()`. */
-  reminderDays?: number[]
-  /** Hora del recordatorio, formato "HH:MM" en 24h, hora local. */
-  reminderTime?: string
-  streakNudgeEnabled?: boolean
-  /**
    * Persistencia y backup (Fase 14, PERSISTENCIA.md). `lastBackupAt` queda sin definir hasta la
    * primera exportación ("nunca se ha hecho copia"); `backupReminderDays` es el umbral (en días
    * sin copia) a partir del cual se muestra el aviso discreto.

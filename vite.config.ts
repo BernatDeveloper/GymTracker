@@ -30,8 +30,8 @@ export default defineConfig({
         start_url: '/',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#12141a',
-        theme_color: '#12141a',
+        background_color: '#f3f1ea',
+        theme_color: '#f3f1ea',
         icons: [
           { src: '/icons/pwa-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icons/pwa-512.png', sizes: '512x512', type: 'image/png' },
@@ -45,9 +45,6 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        // Añade el manejo de `notificationclick` (Fase 13, MEJORAS.md) al SW autogenerado sin
-        // tener que pasar a `injectManifest` y mantener nuestro propio precacheo a mano.
-        importScripts: ['sw-extra.js'],
       },
     }),
   ],
