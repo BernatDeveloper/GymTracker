@@ -4,7 +4,15 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/icons/pwa-180.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1" />
+    <!-- interactive-widget=overlays-content (Fase 35.1): en Chrome/Android, el teclado en pantalla
+         se SUPERPONE en vez de encoger el viewport dinámico (`dvh`, usado en Layout.tsx para
+         `min-h-dvh`) — si no, ese `dvh` se reduce al aparecer el teclado y arrastra consigo el
+         alto de paneles/contenido. Safari (iOS) ignora esta propiedad sin más: ya superpone el
+         teclado por defecto. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1, interactive-widget=overlays-content"
+    />
     <!-- Contenido inicial de sistema claro; ThemeContext lo mantiene sincronizado con el tema
          real de la app (claro/oscuro/sistema), no solo con la preferencia del SO. -->
     <meta name="theme-color" content="#f3f1ea" />

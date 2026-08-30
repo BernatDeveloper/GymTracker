@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useExercises } from '../hooks/useExercises'
 import { MUSCLE_GROUP_LABELS, MUSCLE_GROUPS } from '../lib/exerciseLabels'
 import { FilterSelect } from './FilterSelect'
@@ -23,6 +23,7 @@ export function ExercisePickerSheet({ open, onClose, onSelect }: ExercisePickerS
   const [muscleGroup, setMuscleGroup] = useState<MuscleGroup | 'todos'>('todos')
   const [creating, setCreating] = useState(false)
   const exercises = useExercises({ search, muscleGroup })
+  const searchId = useId()
 
   // Fase 26.2: si el ejercicio que buscas no existe, créalo aquí mismo y queda seleccionado al
   // momento, sin salir de "crear rutina" / "añadir ejercicio" y perder lo que llevabas hecho.
@@ -34,14 +35,21 @@ export function ExercisePickerSheet({ open, onClose, onSelect }: ExercisePickerS
   return (
     <Sheet open={open} onClose={onClose} title="Añadir ejercicio">
       <div className="flex flex-col gap-3">
-        <input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          type="search"
-          placeholder="Buscar ejercicio…"
-          aria-label="Buscar ejercicio"
-          className="rounded-xl border border-border bg-canvas px-3 py-2.5 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
-        />
+        {/* Fase 35.2: label visible, mismo estilo que el de "Grupo muscular" (FilterSelect) — antes
+            solo llevaba `aria-label`, quedaba inconsistente con el filtro de debajo. */}
+        <div className="flex flex-col gap-1">
+          <label htmlFor={searchId} className="text-xs font-medium text-ink-muted">
+            Buscar ejercicio
+          </label>
+          <input
+            id={searchId}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            type="search"
+            placeholder="Buscar ejercicio…"
+            className="rounded-xl border border-border bg-canvas px-3 py-2.5 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
+          />
+        </div>
 
         <FilterSelect
           label="Grupo muscular"

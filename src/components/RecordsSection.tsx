@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useRecords } from '../hooks/useRecords'
@@ -21,6 +21,7 @@ export function RecordsSection() {
   )
   const [search, setSearch] = useState('')
   const confirm = useConfirm()
+  const searchId = useId()
 
   async function handleDelete(exercise: Exercise) {
     const confirmed = await confirm({
@@ -50,15 +51,22 @@ export function RecordsSection() {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Fase 35.2: label visible ("Buscar ejercicio"), mismo estilo que el resto de buscadores
+          de la app — antes solo llevaba `aria-label`. */}
       {allRows.length > 1 && (
-        <input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          type="search"
-          placeholder="Buscar ejercicio…"
-          aria-label="Buscar ejercicio"
-          className="rounded-xl border border-border bg-surface px-3 py-2.5 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
-        />
+        <div className="flex flex-col gap-1">
+          <label htmlFor={searchId} className="text-xs font-medium text-ink-muted">
+            Buscar ejercicio
+          </label>
+          <input
+            id={searchId}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            type="search"
+            placeholder="Buscar ejercicio…"
+            className="rounded-xl border border-border bg-surface px-3 py-2.5 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
+          />
+        </div>
       )}
 
       {allRows.length === 0 && (

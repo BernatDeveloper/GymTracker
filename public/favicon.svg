@@ -1,8 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="96" fill="#f3f1ea" />
-  <rect x="140" y="236" width="232" height="40" rx="18" fill="#ff4b26" />
-  <rect x="68" y="108" width="104" height="296" rx="20" fill="#ff4b26" />
-  <rect x="340" y="108" width="104" height="296" rx="20" fill="#ff4b26" />
-  <rect x="38" y="168" width="44" height="176" rx="12" fill="#ff4b26" />
-  <rect x="430" y="168" width="44" height="176" rx="12" fill="#ff4b26" />
+  <!-- Fase 35.3: mancuerna reducida un 20% (escalada desde el centro del lienzo) respecto a la
+       original — ocupaba casi todo el ancho del icono. De paso deja la marca dentro de la "safe
+       zone" del maskable (círculo del 80% del lienzo), que antes se salía por las esquinas. -->
+  <rect x="163.2" y="240" width="185.6" height="32" rx="14.4" fill="#ff4b26" />
+  <rect x="105.6" y="137.6" width="83.2" height="236.8" rx="16" fill="#ff4b26" />
+  <rect x="323.2" y="137.6" width="83.2" height="236.8" rx="16" fill="#ff4b26" />
+  <rect x="81.6" y="185.6" width="35.2" height="140.8" rx="9.6" fill="#ff4b26" />
+  <rect x="395.2" y="185.6" width="35.2" height="140.8" rx="9.6" fill="#ff4b26" />
 </svg>

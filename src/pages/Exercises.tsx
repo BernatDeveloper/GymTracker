@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useExercises } from '../hooks/useExercises'
 import { EXERCISE_KIND_LABELS, MUSCLE_GROUPS, MUSCLE_GROUP_LABELS } from '../lib/exerciseLabels'
@@ -23,6 +23,7 @@ export function Exercises() {
   const exercises = useExercises({ search, muscleGroup, includeArchived: true })
   const visible = exercises?.filter((exercise) => exercise.isArchived === showArchived)
   const confirm = useConfirm()
+  const searchId = useId()
 
   async function handleArchive(exercise: Exercise) {
     const routines = await findRoutinesUsingExercise(exercise.id)
@@ -62,12 +63,13 @@ export function Exercises() {
       </div>
 
       {/* Fase 33.3: filtro junto al buscador, con ancho fijo (140px, nunca se estira ni encoge)
-          — el buscador ocupa el resto. `items-end` los alinea por abajo pese a que el filtro
-          lleva una etiqueta encima y el buscador no (mismo recurso que "Desde"/"Hasta" en
-          Historial). Al ser el filtro de ancho fijo, `flex-wrap` lo manda a su propia línea de
-          forma predecible, siempre en el mismo punto, en cuanto el buscador no tiene sitio de
-          sobra (su `min-w-40`) junto a esos 140px fijos. */}
-      <div className="flex flex-wrap items-end gap-2">
+          — el buscador ocupa el resto. Al ser el filtro de ancho fijo, `flex-wrap` lo manda a su
+          propia línea de forma predecible, siempre en el mismo punto, en cuanto el buscador no
+          tiene sitio de sobra (su `min-w-40`) junto a esos 140px fijos.
+          Fase 35.2: el buscador lleva ahora su propio label visible ("Buscar ejercicio"), mismo
+          estilo que el de "Grupo muscular" — ya no hace falta `items-end` para compensar que uno
+          tuviera etiqueta y el otro no, los dos llevan la misma fila de label encima. */}
+      <div className="flex flex-wrap gap-2">
         <FilterSelect
           label="Grupo muscular"
           value={muscleGroup}
@@ -75,14 +77,19 @@ export function Exercises() {
           onChange={setMuscleGroup}
           className="w-[140px] shrink-0"
         />
-        <input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          type="search"
-          placeholder="Buscar ejercicio…"
-          aria-label="Buscar ejercicio"
-          className="min-w-40 flex-1 rounded-xl border border-border bg-surface px-3 py-2.5 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
-        />
+        <div className="flex min-w-40 flex-1 flex-col gap-1">
+          <label htmlFor={searchId} className="text-xs font-medium text-ink-muted">
+            Buscar ejercicio
+          </label>
+          <input
+            id={searchId}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            type="search"
+            placeholder="Buscar ejercicio…"
+            className="rounded-xl border border-border bg-surface px-3 py-2.5 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
+          />
+        </div>
       </div>
 
       <button
