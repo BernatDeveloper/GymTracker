@@ -7,6 +7,14 @@ interface SheetProps {
   onClose: () => void
   title: string
   children: ReactNode
+  /**
+   * Fase 36: por defecto el panel se ajusta al contenido (hasta el máximo de `85svh`). Los
+   * paneles con buscador necesitan lo contrario — altura FIJA, no encogida al contenido — para
+   * no desaparecer tras el teclado cuando el filtro no devuelve resultados. Con esto activado,
+   * el contenido deja de hacer scroll aquí (lo hace el propio hijo, p. ej. su lista de
+   * resultados) para que solo esa lista se desplace y el resto (buscador, filtro…) quede fijo.
+   */
+  fixedHeight?: boolean
 }
 
 /**
@@ -27,7 +35,7 @@ interface SheetProps {
  * contenido interior ya hace scroll propio (`overflow-y-auto` más abajo) — el navegador lo
  * lleva a la vista dentro de ese scroll, sin necesidad de encoger el panel entero.
  */
-export function Sheet({ open, onClose, title, children }: SheetProps) {
+export function Sheet({ open, onClose, title, children, fixedHeight = false }: SheetProps) {
   return (
     <Drawer.Root
       open={open}
@@ -42,7 +50,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
         <Drawer.Overlay className="fixed inset-0 z-[60] bg-black/50" />
         <Drawer.Content
           aria-describedby={undefined}
-          className="fixed inset-x-0 bottom-0 z-[60] mx-auto flex max-h-[85svh] w-full max-w-md flex-col rounded-t-3xl border-t border-border bg-surface shadow-2xl outline-none"
+          className={`fixed inset-x-0 bottom-0 z-[60] mx-auto flex w-full max-w-md flex-col rounded-t-3xl border-t border-border bg-surface shadow-2xl outline-none ${fixedHeight ? 'h-[85svh]' : 'max-h-[85svh]'}`}
         >
           <div className="shrink-0 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-3">
             <Drawer.Handle className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-border" />
@@ -58,7 +66,9 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
               </button>
             </div>
           </div>
-          <div className="overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))]">
+          <div
+            className={`min-h-0 flex-1 pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] ${fixedHeight ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}
+          >
             {children}
           </div>
         </Drawer.Content>

@@ -33,8 +33,12 @@ export function ExercisePickerSheet({ open, onClose, onSelect }: ExercisePickerS
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Añadir ejercicio">
-      <div className="flex flex-col gap-3">
+    // Fase 36: altura FIJA (no ajustada al contenido) — con 0 resultados el panel se encogía
+    // hasta quedar más bajo que el teclado y se escondía detrás de él. Buscador/filtro/botón
+    // quedan fijos arriba (shrink-0 implícito, no están en el área de scroll) y solo la lista de
+    // resultados de abajo se desplaza dentro del hueco restante.
+    <Sheet open={open} onClose={onClose} title="Añadir ejercicio" fixedHeight>
+      <div className="flex h-full min-h-0 flex-col gap-3">
         {/* Fase 35.2: label visible, mismo estilo que el de "Grupo muscular" (FilterSelect) — antes
             solo llevaba `aria-label`, quedaba inconsistente con el filtro de debajo. */}
         <div className="flex flex-col gap-1">
@@ -63,15 +67,17 @@ export function ExercisePickerSheet({ open, onClose, onSelect }: ExercisePickerS
         <button
           type="button"
           onClick={() => setCreating(true)}
-          className="flex items-center justify-center gap-2 rounded-2xl border-2 border-accent py-2.5 text-sm font-semibold text-accent transition-colors active:scale-[0.98] hover:bg-accent/10"
+          className="flex shrink-0 items-center justify-center gap-2 rounded-2xl border-2 border-accent py-2.5 text-sm font-semibold text-accent transition-colors active:scale-[0.98] hover:bg-accent/10"
         >
           <IconPlus className="size-4" />
           Crear ejercicio nuevo
         </button>
 
-        <ul className="flex max-h-[45vh] flex-col gap-2 overflow-y-auto">
+        <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
           {exercises?.length === 0 && (
-            <p className="py-8 text-center text-sm text-ink-muted">Sin resultados.</p>
+            <p className="flex flex-1 items-center justify-center py-8 text-center text-sm text-ink-muted">
+              Sin resultados.
+            </p>
           )}
           {exercises?.map((exercise) => (
             <li key={exercise.id}>
