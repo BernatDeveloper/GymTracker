@@ -7,11 +7,14 @@ import { useRestTimer } from '../hooks/useRestTimer'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { useSettings } from '../hooks/useSettings'
 import { useSessions } from '../hooks/useSessions'
+import { useRecord } from '../hooks/useRecord'
 import { useConfirm } from '../hooks/useConfirm'
 import { useLatestBodyWeight } from '../hooks/useBodyWeight'
 import { recordBodyWeight } from '../db/db'
 import { computeWarmupSets } from '../lib/warmup'
 import { suggestProgression } from '../lib/progression'
+import { describeSet, findPreviousSet } from '../lib/workoutStats'
+import { formatRecordValue } from '../lib/personalRecords'
 import { playPrepGoSound, playPrepTickSound, playRestEndSound } from '../lib/sound'
 import { IconList, IconTrophy } from '../components/icons'
 import { NumberField } from '../components/NumberField'
@@ -84,6 +87,9 @@ export function ActiveWorkout() {
   }, [])
 
   const { isResting, remainingSeconds: restRemaining } = useRestTimer(rest?.endsAt ?? null)
+
+  // Fase 39: PR cacheado del ejercicio en curso, para la referencia en vivo de más abajo.
+  const currentRecord = useRecord(currentStep?.exerciseId)
 
   const exercise = currentStep ? exercisesById.get(currentStep.exerciseId) : undefined
   const sessionExercise = session?.exercises.find((e) => e.order === currentStep?.order)
@@ -219,6 +225,14 @@ export function ActiveWorkout() {
 
   const elapsedMinutes = Math.floor((now - session.startTime) / 60000)
   const allDone = !currentStep
+
+  // Fase 39: referencia en vivo — qué se hizo la vez anterior en esta misma serie (o la última
+  // registrada de esa sesión, si tuvo menos series) y el PR ya cacheado. Solo lectura del
+  // historial ya guardado; nada nuevo que calcular ni cachear.
+  const referenceSet = currentStep
+    ? findPreviousSet(finishedSessions ?? [], currentStep.exerciseId, session.id, currentStep.setNumber)
+    : undefined
+  const recordText = currentRecord ? formatRecordValue(currentRecord) : ''
 
   // Calentamiento y progresión (Fase 11, MEJORAS.md): solo antes de la primera serie efectiva
   // de cada ejercicio, y solo si el usuario no las ha desactivado en Ajustes. Los ejercicios de
@@ -532,6 +546,20 @@ export function ActiveWorkout() {
             <p className="text-sm text-ink-muted">
               Serie {currentStep?.setNumber} de {currentStep?.targetSets}
             </p>
+
+            {/* Fase 39: referencia en vivo — discreta (texto pequeño, apoyo) pero visible, para
+                progresar sin salir a mirar el historial. Nunca inventa datos: "primera vez" si
+                no hay sesión anterior con este ejercicio, y el PR solo aparece si existe. */}
+            {currentStep && (
+              <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-muted">
+                <span>
+                  {referenceSet
+                    ? `Última vez: ${describeSet(referenceSet, exercise?.kind ?? 'reps')}`
+                    : 'Primera vez con este ejercicio'}
+                </span>
+                {recordText && <span>PR: {recordText}</span>}
+              </p>
+            )}
           </div>
 
           {/* Debajo de ~380px, Peso/Reps se apilan a ancho completo en vez de compartir fila: a

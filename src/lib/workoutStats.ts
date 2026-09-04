@@ -195,3 +195,31 @@ export function describeSet(set: SetLog, kind: ExerciseKind): string {
   }
   return describeSide(set, kind)
 }
+
+/**
+ * La serie de referencia de "la vez anterior" para este ejercicio (Fase 39, MEJORAS-12.md):
+ * busca hacia atrás en el historial (sesiones terminadas, sin contar la actual) la sesión más
+ * reciente que tocara este ejercicio, y dentro de ella la serie con el MISMO número que la que
+ * se va a hacer ahora — si esa sesión tuvo menos series, cae a la última que sí registrara. Así
+ * "serie 2" se compara con "serie 2" de la vez anterior siempre que se pueda, que es más
+ * accionable que un resumen agregado de toda la sesión.
+ */
+export function findPreviousSet(
+  sessions: WorkoutSession[],
+  exerciseId: string,
+  currentSessionId: string,
+  setNumber: number,
+): SetLog | undefined {
+  const previousSessions = sessions
+    .filter((s) => s.id !== currentSessionId && s.endTime !== undefined)
+    .sort((a, b) => b.date - a.date)
+
+  for (const session of previousSessions) {
+    const sessionExercise = session.exercises.find((e) => e.exerciseId === exerciseId)
+    if (!sessionExercise) continue
+    const completedSets = sessionExercise.sets.filter((s) => s.completed && !s.warmup)
+    if (completedSets.length === 0) continue
+    return completedSets.find((s) => s.setNumber === setNumber) ?? completedSets[completedSets.length - 1]
+  }
+  return undefined
+}
