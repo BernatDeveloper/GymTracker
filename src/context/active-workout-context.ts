@@ -1,6 +1,6 @@
 import { createContext } from 'react'
 import type { Routine } from '../types/routine'
-import type { WorkoutSession } from '../types/session'
+import type { SideLog, WorkoutSession } from '../types/session'
 import type { Exercise } from '../types/exercise'
 import type { WorkoutStep } from '../lib/workoutPlan'
 
@@ -12,6 +12,9 @@ export interface CompleteSetInput {
   /** Ejercicios de peso corporal (Fase 25.2): peso corporal usado en esta serie y lastre/asistencia. */
   bodyWeightUsed?: number
   extraLoad?: number
+  /** Ejercicios unilaterales (Fase 38.2): sustituyen a los campos de arriba cuando están presentes. */
+  left?: SideLog
+  right?: SideLog
 }
 
 export interface RestState {

@@ -24,6 +24,7 @@ export function ExerciseForm({ exercise, initialMuscleGroup, onSaved }: Exercise
   const [muscleGroup, setMuscleGroup] = useState<MuscleGroup>(exercise?.muscleGroup ?? initialMuscleGroup ?? 'pecho')
   const [kind, setKind] = useState<ExerciseKind>(exercise?.kind ?? 'reps')
   const [isBodyweight, setIsBodyweight] = useState(exercise?.isBodyweight ?? false)
+  const [isUnilateral, setIsUnilateral] = useState(exercise?.isUnilateral ?? false)
   const [notes, setNotes] = useState(exercise?.notes ?? '')
   const [submitting, setSubmitting] = useState(false)
   const nameId = useId()
@@ -48,7 +49,7 @@ export function ExerciseForm({ exercise, initialMuscleGroup, onSaved }: Exercise
     if (!trimmedName) return
 
     setSubmitting(true)
-    const input = { name: trimmedName, muscleGroup, kind, notes: notes.trim() || undefined, isBodyweight }
+    const input = { name: trimmedName, muscleGroup, kind, notes: notes.trim() || undefined, isBodyweight, isUnilateral }
     let saved: Exercise
     if (exercise) {
       await updateExercise(exercise.id, input)
@@ -121,16 +122,24 @@ export function ExerciseForm({ exercise, initialMuscleGroup, onSaved }: Exercise
         </div>
       </fieldset>
 
-      {kind === 'reps' && (
-        <div className="rounded-xl border border-border bg-canvas px-3 py-2.5">
+      {/* Fase 38.1: "unilateral" vale para los dos tipos (reps y tiempo), "peso corporal" solo
+          para reps — cuando ambos caben, comparten una única caja para no repetir el borde. */}
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-canvas px-3 py-2.5">
+        {kind === 'reps' && (
           <Switch
             checked={isBodyweight}
             onChange={setIsBodyweight}
             label="Ejercicio de peso corporal"
             description="La carga base es tu peso corporal, con lastre o asistencia opcionales (p. ej. dominadas)"
           />
-        </div>
-      )}
+        )}
+        <Switch
+          checked={isUnilateral}
+          onChange={setIsUnilateral}
+          label="Ejercicio unilateral (por lados)"
+          description="Registra izquierda y derecha por separado (p. ej. remo a una mano, zancadas)"
+        />
+      </div>
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor={notesId} className="text-sm font-medium text-ink-muted">

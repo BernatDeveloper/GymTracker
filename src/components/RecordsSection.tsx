@@ -9,6 +9,7 @@ import { formatDate } from '../lib/format'
 import { MUSCLE_GROUP_FILTER_OPTIONS } from '../lib/exerciseLabels'
 import { staggerContainer, staggerItem, listItemExit } from '../lib/motion'
 import { FilterSelect } from './FilterSelect'
+import { RecordStatsGrid, SideRecordStats } from './RecordStats'
 import { IconTrash, IconTrophy } from './icons'
 import type { Exercise, MuscleGroup } from '../types/exercise'
 import type { PersonalRecord } from '../types/record'
@@ -111,24 +112,18 @@ export function RecordsSection() {
                   <p className="font-medium">{exercise.name}</p>
                   <p className="shrink-0 text-xs text-ink-muted">{formatDate(record.achievedAt)}</p>
                 </div>
-                <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
-                  {exercise.kind === 'reps' ? (
-                    <>
-                      {record.bestWeight != null && <Stat label="Peso máx." value={`${record.bestWeight} kg`} />}
-                      {record.bestReps != null && <Stat label="Más reps" value={`${record.bestReps}`} />}
-                      {record.bestEst1RM != null && (
-                        <Stat label="1RM est." value={`${Math.round(record.bestEst1RM)} kg`} />
-                      )}
-                      {record.bestVolume != null && (
-                        <Stat label="Volumen máx." value={`${record.bestVolume} kg`} />
-                      )}
-                    </>
-                  ) : (
-                    record.bestDurationSeconds != null && (
-                      <Stat label="Mejor tiempo" value={`${record.bestDurationSeconds} s`} />
-                    )
-                  )}
-                </div>
+                {/* Fase 38.3: un ejercicio unilateral nunca mezcla los dos lados en un mismo
+                    número — se listan por separado, cada uno con sus propias marcas. */}
+                {exercise.isUnilateral ? (
+                  <div className="mt-2 flex flex-col gap-2">
+                    <SideRecordStats sideLabel="Izquierda" best={record.bestLeft} kind={exercise.kind} />
+                    <SideRecordStats sideLabel="Derecha" best={record.bestRight} kind={exercise.kind} />
+                  </div>
+                ) : (
+                  <div className="mt-2">
+                    <RecordStatsGrid best={record} kind={exercise.kind} />
+                  </div>
+                )}
               </div>
             </Link>
 
@@ -150,11 +145,3 @@ export function RecordsSection() {
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs text-ink-muted">{label}</p>
-      <p className="font-display text-lg tabular-nums">{value}</p>
-    </div>
-  )
-}

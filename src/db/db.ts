@@ -130,6 +130,11 @@ export const DEFAULT_SETTINGS: Settings = {
  *       recientemente actualizada primero) para que a nadie se le reordene la lista de golpe al
  *       actualizar. Se indexa (`routines: 'id, updatedAt, order'`) porque `useRoutines()` pasa a
  *       ordenar por este campo en vez de por `updatedAt`.
+ *
+ * v12 — `exercises` gana `isUnilateral` (ejercicios por lados, MEJORAS-12.md Fase 38.1): mismo
+ *       caso que `isArchived`/`isBodyweight` — booleano requerido en el tipo, así que hace falta
+ *       `.upgrade()` para rellenar `false` en los ejercicios ya existentes. No se indexa (nunca
+ *       se filtra por él, solo se lee al mostrar/registrar un ejercicio concreto).
  */
 class GymTrackerDB extends Dexie {
   settings!: Table<SettingsRow, number>
@@ -246,6 +251,16 @@ class GymTrackerDB extends Dexie {
           await tx.table('routines').update(routines[i].id, { order: i })
         }
       })
+    this.version(12)
+      .stores({})
+      .upgrade(async (tx) => {
+        await tx
+          .table('exercises')
+          .toCollection()
+          .modify((exercise: Exercise) => {
+            exercise.isUnilateral = false
+          })
+      })
 
     // Se dispara una única vez, cuando la base de datos se crea por primera vez
     // (a diferencia de comprobar `count() === 0` desde React, esto no tiene condición
@@ -279,6 +294,7 @@ interface ExerciseInput {
   kind: ExerciseKind
   notes?: string
   isBodyweight: boolean
+  isUnilateral: boolean
 }
 
 export async function createExercise(input: ExerciseInput) {
@@ -435,6 +451,7 @@ export async function importRoutineShare(
         isCustom: true,
         isArchived: imported.isArchived ?? false,
         isBodyweight: imported.isBodyweight ?? false,
+        isUnilateral: imported.isUnilateral ?? false,
       }
       await db.exercises.add(newExercise)
       idMap.set(imported.id, newExercise.id)

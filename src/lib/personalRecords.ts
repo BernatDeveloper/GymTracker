@@ -1,6 +1,6 @@
 import type { ExerciseKind } from '../types/exercise'
-import type { PersonalRecord } from '../types/record'
-import type { SetLog, WorkoutSession } from '../types/session'
+import type { PersonalRecord, SideRecord } from '../types/record'
+import type { SetLog, SideLog, WorkoutSession } from '../types/session'
 import { effectiveLoad } from './setLoad'
 
 /** Fórmula de Epley: 1RM = peso × (1 + reps/30). */
@@ -14,6 +14,33 @@ function maxDefined(a: number | undefined, b: number | undefined): number | unde
   if (a == null) return b
   if (b == null) return a
   return Math.max(a, b)
+}
+
+/**
+ * Combina un valor (peso+reps, o duración) con las mejores marcas ya conocidas — de un
+ * ejercicio bilateral o de UN LADO de uno unilateral (Fase 38.3), da igual: es la misma cuenta.
+ * `RecordCandidate` y `SideRecord` comparten los nombres de campo a propósito para poder
+ * reutilizar esto en los dos casos (ver `mergeSetIntoBest` más abajo).
+ */
+function mergeValueIntoBest(
+  best: SideRecord,
+  kind: ExerciseKind,
+  weight: number | undefined,
+  reps: number | undefined,
+  durationSeconds: number | undefined,
+): SideRecord {
+  if (kind === 'time') {
+    return { ...best, bestDurationSeconds: maxDefined(best.bestDurationSeconds, durationSeconds) }
+  }
+  if (weight == null || reps == null) return best
+  const est1RM = estimateOneRepMax(weight, reps)
+  const volume = weight * reps
+  return {
+    bestWeight: maxDefined(best.bestWeight, weight),
+    bestReps: maxDefined(best.bestReps, reps),
+    bestEst1RM: maxDefined(best.bestEst1RM, est1RM),
+    bestVolume: maxDefined(best.bestVolume, volume),
+  }
 }
 
 /** Mejores marcas de un ejercicio a partir de todas las series completadas en el historial dado. */
@@ -36,33 +63,65 @@ export function computeBestForExercise(
   return best
 }
 
-/** Combina una serie completada con las mejores marcas ya conocidas (se queda con el máximo de cada campo). */
+/**
+ * Combina una serie completada con las mejores marcas ya conocidas (se queda con el máximo de
+ * cada campo). Ejercicios unilaterales (Fase 38.3): si la serie trae `left`/`right`, cada lado
+ * se combina POR SEPARADO contra su propio mejor histórico (`bestLeft`/`bestRight`) — nunca se
+ * mezclan entre sí ni con las marcas bilaterales de arriba, para no acabar con un número
+ * engañoso que junte dos lados distintos.
+ */
 export function mergeSetIntoBest(best: RecordCandidate, set: SetLog, kind: ExerciseKind): RecordCandidate {
   // Las series de calentamiento (Fase 11, MEJORAS.md) son deliberadamente más ligeras: nunca cuentan como récord.
   if (set.warmup) return best
-  if (kind === 'time') {
-    return { ...best, bestDurationSeconds: maxDefined(best.bestDurationSeconds, set.durationSeconds) }
+  if (set.left || set.right) {
+    const mergeSide = (existingSide: SideRecord | undefined, side: SideLog | undefined) =>
+      side ? mergeValueIntoBest(existingSide ?? {}, kind, effectiveLoad(side), side.reps, side.durationSeconds) : existingSide
+    return {
+      ...best,
+      bestLeft: mergeSide(best.bestLeft, set.left),
+      bestRight: mergeSide(best.bestRight, set.right),
+    }
   }
-  const weight = effectiveLoad(set)
-  if (weight == null || set.reps == null) return best
-  const est1RM = estimateOneRepMax(weight, set.reps)
-  const volume = weight * set.reps
-  return {
-    bestWeight: maxDefined(best.bestWeight, weight),
-    bestReps: maxDefined(best.bestReps, set.reps),
-    bestEst1RM: maxDefined(best.bestEst1RM, est1RM),
-    bestVolume: maxDefined(best.bestVolume, volume),
-  }
+  return { ...best, ...mergeValueIntoBest(best, kind, effectiveLoad(set), set.reps, set.durationSeconds) }
 }
 
-/** ¿Alguno de los campos de `candidate` mejora el récord ya guardado? */
-export function recordImproved(existing: PersonalRecord | undefined, candidate: RecordCandidate): boolean {
-  const fields: (keyof RecordCandidate)[] = ['bestWeight', 'bestReps', 'bestEst1RM', 'bestDurationSeconds', 'bestVolume']
+/** ¿Alguno de los campos de `side` mejora los de `existingSide`? */
+function sideImproved(existingSide: SideRecord | undefined, side: SideRecord | undefined): boolean {
+  const fields: (keyof SideRecord)[] = ['bestWeight', 'bestReps', 'bestEst1RM', 'bestDurationSeconds', 'bestVolume']
   return fields.some((field) => {
-    const value = candidate[field]
+    const value = side?.[field]
     if (value == null) return false
-    const previous = existing?.[field]
+    const previous = existingSide?.[field]
     return previous == null || value > previous
   })
+}
+
+/** ¿Alguno de los campos de `candidate` (bilaterales o por lado) mejora el récord ya guardado? */
+export function recordImproved(existing: PersonalRecord | undefined, candidate: RecordCandidate): boolean {
+  return (
+    sideImproved(existing, candidate) ||
+    sideImproved(existing?.bestLeft, candidate.bestLeft) ||
+    sideImproved(existing?.bestRight, candidate.bestRight)
+  )
+}
+
+function formatSideValue(best: SideRecord | undefined): string | null {
+  if (best?.bestWeight != null) return `${best.bestWeight} kg`
+  if (best?.bestDurationSeconds != null) return `${best.bestDurationSeconds} s`
+  return null
+}
+
+/**
+ * Texto corto del récord para el resumen del entreno y el PDF (Fase 38.3): un ejercicio
+ * unilateral se resume como los dos lados por separado, nunca como un único número que mezcle
+ * ambos.
+ */
+export function formatRecordValue(record: PersonalRecord): string {
+  if (record.bestLeft || record.bestRight) {
+    const left = formatSideValue(record.bestLeft)
+    const right = formatSideValue(record.bestRight)
+    return [left && `I: ${left}`, right && `D: ${right}`].filter(Boolean).join(' · ')
+  }
+  return formatSideValue(record) ?? ''
 }
 

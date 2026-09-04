@@ -11,6 +11,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'press-inclinado-mancuernas',
@@ -20,6 +21,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'aperturas-mancuernas',
@@ -29,6 +31,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'fondos-paralelas',
@@ -38,6 +41,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: true,
+    isUnilateral: false,
   },
   {
     id: 'press-banca-mancuernas',
@@ -47,6 +51,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'flexiones',
@@ -56,6 +61,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: true,
+    isUnilateral: false,
   },
 
   // Espalda
@@ -67,6 +73,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: true,
+    isUnilateral: false,
   },
   {
     id: 'remo-barra',
@@ -76,6 +83,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'jalon-al-pecho',
@@ -85,6 +93,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'remo-mancuerna-una-mano',
@@ -94,6 +103,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: true,
   },
   {
     id: 'peso-muerto',
@@ -103,6 +113,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
 
   // Pierna
@@ -114,6 +125,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'prensa-piernas',
@@ -123,6 +135,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'zancadas',
@@ -132,6 +145,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: true,
+    isUnilateral: false,
   },
   {
     id: 'peso-muerto-rumano',
@@ -141,6 +155,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'extension-cuadriceps',
@@ -150,6 +165,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'curl-femoral',
@@ -159,6 +175,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'elevacion-gemelos',
@@ -168,6 +185,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
 
   // Hombro
@@ -179,6 +197,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'elevaciones-laterales',
@@ -188,6 +207,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'elevaciones-frontales',
@@ -197,6 +217,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'pajaros',
@@ -206,6 +227,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'press-arnold',
@@ -215,6 +237,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
 
   // Bíceps
@@ -226,6 +249,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'curl-martillo',
@@ -235,6 +259,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'curl-concentrado',
@@ -244,6 +269,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
 
   // Tríceps
@@ -255,6 +281,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'extension-triceps-polea',
@@ -264,6 +291,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'fondos-triceps-banco',
@@ -273,6 +301,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: true,
+    isUnilateral: false,
   },
 
   // Core
@@ -284,6 +313,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'plancha-lateral',
@@ -293,6 +323,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'mountain-climbers',
@@ -302,6 +333,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'crunch-abdominal',
@@ -311,6 +343,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: true,
+    isUnilateral: false,
   },
   {
     id: 'elevacion-piernas',
@@ -320,6 +353,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: true,
+    isUnilateral: false,
   },
   {
     id: 'rueda-abdominal',
@@ -329,6 +363,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: true,
+    isUnilateral: false,
   },
 
   // Glúteo
@@ -340,6 +375,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'patada-gluteo-polea',
@@ -349,6 +385,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
 
   // Cardio
@@ -360,6 +397,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'bicicleta-estatica',
@@ -369,6 +407,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'saltar-la-comba',
@@ -378,6 +417,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'burpees',
@@ -387,6 +427,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: true,
+    isUnilateral: false,
   },
 
   // Otro
@@ -398,6 +439,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
   {
     id: 'estiramientos',
@@ -407,5 +449,6 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
+    isUnilateral: false,
   },
 ]

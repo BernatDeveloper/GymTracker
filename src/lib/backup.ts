@@ -42,6 +42,7 @@ export function normalizeBackupForCurrentSchema(backup: Backup): Backup {
         ...exercise,
         isArchived: exercise.isArchived ?? false,
         isBodyweight: exercise.isBodyweight ?? false,
+        isUnilateral: exercise.isUnilateral ?? false,
       }),
     ),
     // Un backup de antes de la v11 (Fase 37.3) no tiene `order`: se rellena con la posición que

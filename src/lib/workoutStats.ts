@@ -1,20 +1,45 @@
 import type { Exercise, ExerciseKind, MuscleGroup } from '../types/exercise'
-import type { SetLog, WorkoutSession } from '../types/session'
+import type { SetLog, SideLog, WorkoutSession } from '../types/session'
 import { effectiveLoad } from './setLoad'
+
+/** Peso × reps de un lado, o 0 si le falta alguno de los dos (Fase 38.3). */
+function sideVolume(side: SideLog | undefined): number {
+  if (!side) return 0
+  const weight = effectiveLoad(side)
+  return weight != null && side.reps != null ? weight * side.reps : 0
+}
+
+/**
+ * Volumen de una serie completada (Fase 38.3): izquierda + derecha si es unilateral, o
+ * peso × reps normal si no. 0 si no aplica (kind 'time', o falta peso o reps).
+ */
+function setVolume(set: SetLog): number {
+  if (set.left || set.right) return sideVolume(set.left) + sideVolume(set.right)
+  const weight = effectiveLoad(set)
+  return weight != null && set.reps != null ? weight * set.reps : 0
+}
+
+/** Mayor carga levantada en una serie (Fase 38.3: el máximo entre los dos lados si es unilateral). */
+function setMaxWeight(set: SetLog): number | undefined {
+  if (set.left || set.right) {
+    const weights = [set.left, set.right].map((side) => (side ? effectiveLoad(side) : undefined))
+    const defined = weights.filter((w): w is number => w != null)
+    return defined.length ? Math.max(...defined) : undefined
+  }
+  return effectiveLoad(set)
+}
 
 /**
  * Volumen total de la sesión: suma de peso × reps de cada serie completada (solo kind reps).
  * Las series de calentamiento (Fase 11, MEJORAS.md) no cuentan. Para ejercicios de peso
- * corporal (Fase 25.2), "peso" es la carga real (`effectiveLoad`: peso corporal + extra).
+ * corporal (Fase 25.2), "peso" es la carga real (`effectiveLoad`: peso corporal + extra); para
+ * ejercicios unilaterales (Fase 38.3), se suman los dos lados.
  */
 export function sessionVolume(session: WorkoutSession): number {
   let total = 0
   for (const exercise of session.exercises) {
     for (const set of exercise.sets) {
-      const weight = effectiveLoad(set)
-      if (set.completed && !set.warmup && weight != null && set.reps != null) {
-        total += weight * set.reps
-      }
+      if (set.completed && !set.warmup) total += setVolume(set)
     }
   }
   return total
@@ -42,9 +67,11 @@ export function computeExerciseHistory(sessions: WorkoutSession[], exerciseId: s
     const completedSets = sessionExercise?.sets.filter((s) => s.completed && !s.warmup) ?? []
     if (completedSets.length === 0) continue
 
-    const weights = completedSets.map((s) => effectiveLoad(s)).filter((w): w is number => w != null)
-    const durations = completedSets.map((s) => s.durationSeconds).filter((d): d is number => d != null)
-    const volume = completedSets.reduce((sum, s) => sum + (effectiveLoad(s) ?? 0) * (s.reps ?? 0), 0)
+    const weights = completedSets.map((s) => setMaxWeight(s)).filter((w): w is number => w != null)
+    const durations = completedSets
+      .map((s) => (s.left || s.right ? Math.max(s.left?.durationSeconds ?? 0, s.right?.durationSeconds ?? 0) || undefined : s.durationSeconds))
+      .filter((d): d is number => d != null)
+    const volume = completedSets.reduce((sum, s) => sum + setVolume(s), 0)
 
     points.push({
       sessionId: session.id,
@@ -71,10 +98,7 @@ export function volumeByMuscleGroup(
 
     let exerciseVolume = 0
     for (const set of exercise.sets) {
-      const weight = effectiveLoad(set)
-      if (set.completed && !set.warmup && weight != null && set.reps != null) {
-        exerciseVolume += weight * set.reps
-      }
+      if (set.completed && !set.warmup) exerciseVolume += setVolume(set)
     }
     if (exerciseVolume > 0) {
       totals.set(catalogExercise.muscleGroup, (totals.get(catalogExercise.muscleGroup) ?? 0) + exerciseVolume)
@@ -98,7 +122,7 @@ export function averageRestSeconds(session: WorkoutSession): number | null {
 function maxWeightLifted(sets: SetLog[]): number | undefined {
   const weights = sets
     .filter((set) => set.completed && !set.warmup)
-    .map((set) => effectiveLoad(set))
+    .map((set) => setMaxWeight(set))
     .filter((weight): weight is number => weight != null)
   return weights.length ? Math.max(...weights) : undefined
 }
@@ -152,12 +176,22 @@ export function compareToPreviousSession(session: WorkoutSession, allSessions: W
   }
 }
 
-export function describeSet(set: SetLog, kind: ExerciseKind): string {
+function describeSide(side: SideLog | undefined, kind: ExerciseKind): string {
+  if (!side) return '—'
   if (kind === 'time') {
-    return set.durationSeconds != null ? `${set.durationSeconds} s` : '—'
+    return side.durationSeconds != null ? `${side.durationSeconds} s` : '—'
   }
-  const loadValue = effectiveLoad(set)
+  const loadValue = effectiveLoad(side)
   const weight = loadValue != null ? `${loadValue} kg` : null
-  const reps = set.reps != null ? `${set.reps} reps` : null
+  const reps = side.reps != null ? `${side.reps} reps` : null
   return [weight, reps].filter(Boolean).join(' × ') || '—'
+}
+
+export function describeSet(set: SetLog, kind: ExerciseKind): string {
+  // Fase 38.3: los dos lados de un ejercicio unilateral nunca se resumen juntos en un solo
+  // número — se listan por separado, aunque uno de los dos falte.
+  if (set.left || set.right) {
+    return `I: ${describeSide(set.left, kind)} · D: ${describeSide(set.right, kind)}`
+  }
+  return describeSide(set, kind)
 }

@@ -16,11 +16,39 @@ import { playPrepGoSound, playPrepTickSound, playRestEndSound } from '../lib/sou
 import { IconList, IconTrophy } from '../components/icons'
 import { NumberField } from '../components/NumberField'
 import { WorkoutPlanSheet } from '../components/WorkoutPlanSheet'
+import type { SideLog } from '../types/session'
 
 const REST_PRESETS = [60, 90, 120, 180]
 
 /** Fase 22: cronómetro de un ejercicio por tiempo, siempre en pausa hasta que el usuario lo arranca. */
 type TimeStage = 'idle' | 'prep' | 'running'
+
+/** Borrador de un lado de una serie unilateral (Fase 38.2): mismos campos que el registro normal. */
+interface SideDraft {
+  weight: string
+  reps: string
+  extraMagnitude: string
+  extraMode: 'add' | 'assist'
+}
+
+function emptySideDraft(): SideDraft {
+  return { weight: '', reps: '', extraMagnitude: '', extraMode: 'add' }
+}
+
+function sideDraftFrom(previous: SideLog | undefined, targetWeight: number | undefined, targetReps: number | undefined): SideDraft {
+  const previousExtra = previous?.extraLoad
+  return {
+    weight: previous?.weight != null ? String(previous.weight) : String(targetWeight ?? ''),
+    reps: previous?.reps != null ? String(previous.reps) : String(targetReps ?? ''),
+    extraMagnitude: previousExtra != null ? String(Math.abs(previousExtra)) : String(targetWeight ?? ''),
+    extraMode: previousExtra != null && previousExtra < 0 ? 'assist' : 'add',
+  }
+}
+
+function signedExtraOf(draft: SideDraft): number {
+  const value = draft.extraMagnitude === '' ? 0 : Number(draft.extraMagnitude)
+  return draft.extraMode === 'assist' ? -value : value
+}
 
 export function ActiveWorkout() {
   const navigate = useNavigate()
@@ -72,6 +100,15 @@ export function ActiveWorkout() {
   // el signo se elige aparte con un selector y la magnitud se teclea siempre en positivo.
   const [extraMagnitude, setExtraMagnitude] = useState('')
   const [extraMode, setExtraMode] = useState<'add' | 'assist'>('add')
+  // Ejercicios unilaterales (Fase 38.2): un borrador por lado, con los mismos campos que el
+  // registro normal (incluido lastre/asistencia, por si además es de peso corporal).
+  const [leftDraft, setLeftDraft] = useState<SideDraft>(emptySideDraft)
+  const [rightDraft, setRightDraft] = useState<SideDraft>(emptySideDraft)
+  // Solo para kind 'time' unilateral: el cronómetro (un único reloj, reutilizado) se corre
+  // primero para un lado y luego para el otro — `activeSide` dice cuál toca ahora mismo, y el
+  // de la izquierda se guarda aparte en cuanto se cierra, antes de arrancar el de la derecha.
+  const [activeSide, setActiveSide] = useState<'left' | 'right'>('left')
+  const [leftDurationSeconds, setLeftDurationSeconds] = useState<number | null>(null)
   const latestBodyWeight = useLatestBodyWeight()
   // Cronómetro de los ejercicios por tiempo (Fase 19, arreglado en la Fase 22): estado
   // TOTALMENTE independiente del descanso (`rest`, en el contexto), con su propio `Date.now()`.
@@ -96,6 +133,12 @@ export function ActiveWorkout() {
     setExtraMagnitude(
       previousExtra != null ? String(Math.abs(previousExtra)) : String(currentStep.targetWeight ?? ''),
     )
+    // Ejercicios unilaterales (Fase 38.2): mismo autorrelleno de arriba, pero un borrador por
+    // lado, a partir de lo que se registró la vez anterior en cada uno.
+    setLeftDraft(sideDraftFrom(previousSet?.left, currentStep.targetWeight, currentStep.targetReps))
+    setRightDraft(sideDraftFrom(previousSet?.right, currentStep.targetWeight, currentStep.targetReps))
+    setActiveSide('left')
+    setLeftDurationSeconds(null)
     // Nunca arranca solo: siempre 'idle' al entrar en un paso nuevo (o al salir/cancelar, ya que
     // esto se dispara con cualquier cambio de serie/ejercicio), para no contaminar el siguiente.
     setTimeStage('idle')
@@ -180,16 +223,24 @@ export function ActiveWorkout() {
   // Calentamiento y progresión (Fase 11, MEJORAS.md): solo antes de la primera serie efectiva
   // de cada ejercicio, y solo si el usuario no las ha desactivado en Ajustes. Los ejercicios de
   // peso corporal (Fase 25.2) quedan fuera: ambas asumen un peso libre que se sube/baja a mano,
-  // no una carga derivada del peso corporal.
+  // no una carga derivada del peso corporal. Los unilaterales (Fase 38.2) también quedan fuera:
+  // ambas sugieren un único peso, que no tiene un lado claro al que aplicarlo.
   const isFirstSetOfExercise = currentStep?.setNumber === 1
+  const isUnilateralExercise = exercise?.isUnilateral ?? false
   const showAssistance =
-    isFirstSetOfExercise && exercise?.kind === 'reps' && !exercise.isBodyweight && !warmupDismissed
+    isFirstSetOfExercise &&
+    exercise?.kind === 'reps' &&
+    !exercise.isBodyweight &&
+    !isUnilateralExercise &&
+    !warmupDismissed
 
   const isBodyweightExercise = exercise?.kind === 'reps' && exercise.isBodyweight
   const currentBodyWeight = latestBodyWeight?.weight
   const extraValue = extraMagnitude === '' ? 0 : Number(extraMagnitude)
   const signedExtra = extraMode === 'assist' ? -extraValue : extraValue
   const totalLoad = currentBodyWeight != null ? currentBodyWeight + signedExtra : undefined
+  const leftTotalLoad = currentBodyWeight != null ? currentBodyWeight + signedExtraOf(leftDraft) : undefined
+  const rightTotalLoad = currentBodyWeight != null ? currentBodyWeight + signedExtraOf(rightDraft) : undefined
 
   async function handleRegisterBodyWeight(value: number | undefined) {
     if (value == null || value <= 0) return
@@ -212,9 +263,51 @@ export function ActiveWorkout() {
         )
       : null
 
+  /** Un lado de una serie unilateral reps (Fase 38.2), con o sin peso corporal. */
+  function sideRepsInput(draft: SideDraft): SideLog {
+    return isBodyweightExercise
+      ? {
+          bodyWeightUsed: currentBodyWeight,
+          extraLoad: signedExtraOf(draft),
+          reps: draft.reps === '' ? undefined : Number(draft.reps),
+        }
+      : {
+          weight: draft.weight === '' ? undefined : Number(draft.weight),
+          reps: draft.reps === '' ? undefined : Number(draft.reps),
+        }
+  }
+
+  function resetStopwatch() {
+    setTimeStage('idle')
+    setPrepStartedAt(null)
+    setStopwatchStart(null)
+    setTimeTargetAlerted(false)
+  }
+
   async function handleCompleteSet() {
     if (!currentStep) return
     if (isBodyweightExercise && currentBodyWeight == null) return // pendiente de registrar peso corporal
+
+    if (isUnilateralExercise && exercise?.kind === 'time') {
+      if (activeSide === 'left') {
+        // Este toque solo cierra el lado izquierdo; el derecho se registra después, no la serie entera todavía.
+        setLeftDurationSeconds(stopwatchStart !== null ? elapsedSeconds : null)
+        resetStopwatch()
+        setActiveSide('right')
+        return
+      }
+      await completeSet({
+        left: leftDurationSeconds != null ? { durationSeconds: leftDurationSeconds } : undefined,
+        right: stopwatchStart !== null ? { durationSeconds: elapsedSeconds } : undefined,
+      })
+      return
+    }
+
+    if (isUnilateralExercise) {
+      await completeSet({ left: sideRepsInput(leftDraft), right: sideRepsInput(rightDraft) })
+      return
+    }
+
     await completeSet({
       weight: exercise?.kind === 'reps' && !isBodyweightExercise && weight !== '' ? Number(weight) : undefined,
       reps: exercise?.kind === 'reps' && reps !== '' ? Number(reps) : undefined,
@@ -446,6 +539,25 @@ export function ActiveWorkout() {
           {isBodyweightExercise ? (
             currentBodyWeight == null ? (
               <BodyWeightPrompt onSave={handleRegisterBodyWeight} />
+            ) : isUnilateralExercise ? (
+              <div className="flex flex-col gap-3">
+                <div className="rounded-2xl bg-surface-2 p-3 text-center">
+                  <span className="text-xs font-medium text-ink-muted">Peso corporal</span>
+                  <p className="font-display text-2xl tabular-nums text-ink">{currentBodyWeight} kg</p>
+                </div>
+                <SideBodyweightFields
+                  sideLabel="Izquierda"
+                  draft={leftDraft}
+                  onChange={setLeftDraft}
+                  totalLoad={leftTotalLoad}
+                />
+                <SideBodyweightFields
+                  sideLabel="Derecha"
+                  draft={rightDraft}
+                  onChange={setRightDraft}
+                  totalLoad={rightTotalLoad}
+                />
+              </div>
             ) : (
               <div className="flex flex-col gap-3">
                 <div className="rounded-2xl bg-surface-2 p-3 text-center">
@@ -506,26 +618,38 @@ export function ActiveWorkout() {
               </div>
             )
           ) : exercise?.kind === 'reps' ? (
-            <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
-              <NumberField
-                key="weight"
-                label="Peso"
-                suffix="kg"
-                value={weight === '' ? undefined : Number(weight)}
-                onChange={(v) => setWeight(v == null ? '' : String(v))}
-                stepOptions={[1.25, 2.5, 5]}
-                allowDecimal
-              />
-              <NumberField
-                key="reps"
-                label="Reps"
-                value={reps === '' ? undefined : Number(reps)}
-                onChange={(v) => setReps(v == null ? '' : String(v))}
-                stepOptions={[1]}
-              />
-            </div>
+            isUnilateralExercise ? (
+              <div className="flex flex-col gap-3">
+                <SideRepsFields sideLabel="Izquierda" draft={leftDraft} onChange={setLeftDraft} />
+                <SideRepsFields sideLabel="Derecha" draft={rightDraft} onChange={setRightDraft} />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
+                <NumberField
+                  key="weight"
+                  label="Peso"
+                  suffix="kg"
+                  value={weight === '' ? undefined : Number(weight)}
+                  onChange={(v) => setWeight(v == null ? '' : String(v))}
+                  stepOptions={[1.25, 2.5, 5]}
+                  allowDecimal
+                />
+                <NumberField
+                  key="reps"
+                  label="Reps"
+                  value={reps === '' ? undefined : Number(reps)}
+                  onChange={(v) => setReps(v == null ? '' : String(v))}
+                  stepOptions={[1]}
+                />
+              </div>
+            )
           ) : timeStage === 'idle' ? (
             <div className="flex flex-col items-center gap-3 rounded-2xl bg-surface-2 p-6">
+              {isUnilateralExercise && (
+                <p className="text-xs font-semibold uppercase tracking-wide text-accent">
+                  {activeSide === 'left' ? 'Lado izquierdo' : `Lado derecho · Izquierda: ${leftDurationSeconds ?? 0}s`}
+                </p>
+              )}
               <span className="text-xs font-medium text-ink-muted">
                 {currentStep?.targetDurationSeconds ? `Objetivo: ${currentStep.targetDurationSeconds} s` : 'Cronómetro'}
               </span>
@@ -535,11 +659,16 @@ export function ActiveWorkout() {
                 onClick={startTimeExercise}
                 className="rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink transition-transform active:scale-95"
               >
-                Empezar
+                {isUnilateralExercise ? `Empezar (${activeSide === 'left' ? 'izquierda' : 'derecha'})` : 'Empezar'}
               </button>
             </div>
           ) : timeStage === 'prep' ? (
             <div className="flex flex-col items-center gap-1 rounded-2xl bg-surface-2 p-6">
+              {isUnilateralExercise && (
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-accent">
+                  {activeSide === 'left' ? 'Lado izquierdo' : 'Lado derecho'}
+                </p>
+              )}
               <span className="text-xs font-medium text-ink-muted">Prepárate</span>
               <AnimatePresence mode="wait">
                 <motion.p
@@ -555,6 +684,11 @@ export function ActiveWorkout() {
             </div>
           ) : (
             <div className="flex flex-col items-center gap-1 rounded-2xl bg-surface-2 p-6">
+              {isUnilateralExercise && (
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-accent">
+                  {activeSide === 'left' ? 'Lado izquierdo' : 'Lado derecho'}
+                </p>
+              )}
               <span className="text-xs font-medium text-ink-muted">
                 {currentStep?.targetDurationSeconds ? `Objetivo: ${currentStep.targetDurationSeconds} s` : 'Cronómetro'}
               </span>
@@ -572,7 +706,9 @@ export function ActiveWorkout() {
             disabled={isBodyweightExercise && currentBodyWeight == null}
             className="w-full rounded-2xl bg-accent py-4 text-lg font-semibold text-accent-ink transition-transform active:scale-[0.98] disabled:opacity-50"
           >
-            Completar serie
+            {isUnilateralExercise && exercise?.kind === 'time' && activeSide === 'left'
+              ? 'Registrar izquierda →'
+              : 'Completar serie'}
           </button>
           </motion.div>
           </AnimatePresence>
@@ -610,6 +746,112 @@ function BodyWeightPrompt({ onSave }: { onSave: (value: number | undefined) => v
       >
         Guardar peso corporal
       </button>
+    </div>
+  )
+}
+
+/** Peso + reps de un lado de una serie unilateral (Fase 38.2), sin peso corporal de por medio. */
+function SideRepsFields({
+  sideLabel,
+  draft,
+  onChange,
+}: {
+  sideLabel: string
+  draft: SideDraft
+  onChange: (draft: SideDraft) => void
+}) {
+  return (
+    <div className="rounded-2xl border border-border bg-canvas p-3">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">{sideLabel}</p>
+      <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
+        <NumberField
+          key={`${sideLabel}-weight`}
+          label="Peso"
+          suffix="kg"
+          value={draft.weight === '' ? undefined : Number(draft.weight)}
+          onChange={(v) => onChange({ ...draft, weight: v == null ? '' : String(v) })}
+          stepOptions={[1.25, 2.5, 5]}
+          allowDecimal
+        />
+        <NumberField
+          key={`${sideLabel}-reps`}
+          label="Reps"
+          value={draft.reps === '' ? undefined : Number(draft.reps)}
+          onChange={(v) => onChange({ ...draft, reps: v == null ? '' : String(v) })}
+          stepOptions={[1]}
+        />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Lastre/asistencia + reps de un lado de una serie unilateral de peso corporal (Fase 38.2): cada
+ * lado tiene su propio extra sobre el MISMO peso corporal (no tendría sentido registrar dos
+ * pesos corporales distintos en la misma serie).
+ */
+function SideBodyweightFields({
+  sideLabel,
+  draft,
+  onChange,
+  totalLoad,
+}: {
+  sideLabel: string
+  draft: SideDraft
+  onChange: (draft: SideDraft) => void
+  totalLoad: number | undefined
+}) {
+  return (
+    <div className="rounded-2xl border border-border bg-canvas p-3">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">{sideLabel}</p>
+      <fieldset className="flex gap-2">
+        <legend className="sr-only">Lastre o asistencia — {sideLabel}</legend>
+        <button
+          type="button"
+          onClick={() => onChange({ ...draft, extraMode: 'add' })}
+          aria-pressed={draft.extraMode === 'add'}
+          className={`flex-1 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+            draft.extraMode === 'add' ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-ink-muted'
+          }`}
+        >
+          + Lastre
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange({ ...draft, extraMode: 'assist' })}
+          aria-pressed={draft.extraMode === 'assist'}
+          className={`flex-1 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+            draft.extraMode === 'assist' ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-ink-muted'
+          }`}
+        >
+          − Asistencia
+        </button>
+      </fieldset>
+
+      <div className="mt-2 grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
+        <NumberField
+          key={`${sideLabel}-extra`}
+          label={draft.extraMode === 'assist' ? 'Asistencia' : 'Lastre'}
+          suffix="kg"
+          value={draft.extraMagnitude === '' ? undefined : Number(draft.extraMagnitude)}
+          onChange={(v) => onChange({ ...draft, extraMagnitude: v == null ? '' : String(v) })}
+          stepOptions={[1.25, 2.5, 5]}
+          allowDecimal
+        />
+        <NumberField
+          key={`${sideLabel}-reps`}
+          label="Reps"
+          value={draft.reps === '' ? undefined : Number(draft.reps)}
+          onChange={(v) => onChange({ ...draft, reps: v == null ? '' : String(v) })}
+          stepOptions={[1]}
+        />
+      </div>
+
+      {totalLoad != null && (
+        <p className="mt-2 text-center text-sm text-ink-muted">
+          Carga total: <span className="font-semibold text-ink">{totalLoad} kg</span>
+        </p>
+      )}
     </div>
   )
 }

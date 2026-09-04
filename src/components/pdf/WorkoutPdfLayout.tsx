@@ -4,6 +4,7 @@ import type { Exercise, MuscleGroup } from '../../types/exercise'
 import type { PersonalRecord } from '../../types/record'
 import type { SessionComparison } from '../../lib/workoutStats'
 import { describeSet } from '../../lib/workoutStats'
+import { formatRecordValue } from '../../lib/personalRecords'
 import { MUSCLE_GROUP_LABELS } from '../../lib/exerciseLabels'
 import { formatDate, formatDurationMinutes } from '../../lib/format'
 import { PDF_COLORS as C } from '../../lib/pdf/pdfPalette'
@@ -113,13 +114,7 @@ export function WorkoutPdfLayout({ data, generatedAt }: { data: WorkoutPdfData; 
           {prRecords.map((record) => (
             <div key={record.exerciseId} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, padding: '4px 0' }}>
               <span>{exercisesById.get(record.exerciseId)?.name ?? 'Ejercicio'}</span>
-              <span style={{ fontWeight: 600 }}>
-                {record.bestWeight != null
-                  ? `${record.bestWeight} kg`
-                  : record.bestDurationSeconds != null
-                    ? `${record.bestDurationSeconds} s`
-                    : ''}
-              </span>
+              <span style={{ fontWeight: 600 }}>{formatRecordValue(record)}</span>
             </div>
           ))}
         </div>

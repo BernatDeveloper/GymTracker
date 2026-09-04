@@ -7,6 +7,7 @@ import { computeExerciseHistory } from '../lib/workoutStats'
 import { formatDate } from '../lib/format'
 import { MUSCLE_GROUP_LABELS } from '../lib/exerciseLabels'
 import { ProgressChart } from '../components/ProgressChart'
+import { RecordStatsGrid, SideRecordStats } from '../components/RecordStats'
 import { IconArrowLeft, IconTrophy } from '../components/icons'
 
 type RepsMetric = 'weight' | 'volume'
@@ -77,24 +78,17 @@ export function ExerciseDetail() {
               <p className="text-sm font-medium text-accent">Récord actual</p>
               <p className="text-xs text-ink-muted">{formatDate(record.achievedAt)}</p>
             </div>
-            <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
-              {exercise.kind === 'reps' ? (
-                <>
-                  {record.bestWeight != null && <RecordStat label="Peso máx." value={`${record.bestWeight} kg`} />}
-                  {record.bestReps != null && <RecordStat label="Más reps" value={`${record.bestReps}`} />}
-                  {record.bestEst1RM != null && (
-                    <RecordStat label="1RM est." value={`${Math.round(record.bestEst1RM)} kg`} />
-                  )}
-                  {record.bestVolume != null && (
-                    <RecordStat label="Volumen máx." value={`${record.bestVolume} kg`} />
-                  )}
-                </>
-              ) : (
-                record.bestDurationSeconds != null && (
-                  <RecordStat label="Mejor tiempo" value={`${record.bestDurationSeconds} s`} />
-                )
-              )}
-            </div>
+            {/* Fase 38.3: un ejercicio unilateral nunca mezcla los dos lados en un mismo número. */}
+            {exercise.isUnilateral ? (
+              <div className="mt-1 flex flex-col gap-2">
+                <SideRecordStats sideLabel="Izquierda" best={record.bestLeft} kind={exercise.kind} />
+                <SideRecordStats sideLabel="Derecha" best={record.bestRight} kind={exercise.kind} />
+              </div>
+            ) : (
+              <div className="mt-1">
+                <RecordStatsGrid best={record} kind={exercise.kind} />
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -131,15 +125,6 @@ export function ExerciseDetail() {
       ) : (
         <ProgressChart title="Mejor tiempo por sesión" unit="s" points={durationPoints} />
       )}
-    </div>
-  )
-}
-
-function RecordStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs text-ink-muted">{label}</p>
-      <p className="font-display text-lg tabular-nums">{value}</p>
     </div>
   )
 }

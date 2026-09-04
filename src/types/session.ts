@@ -1,3 +1,16 @@
+/**
+ * Un lado de una serie unilateral (Fase 38.2, MEJORAS-12.md): mismo significado que los campos
+ * homónimos de `SetLog`, pero para un solo lado. Comparte forma con `SetLog` a propósito, para
+ * que `effectiveLoad` (lib/setLoad.ts) sirva igual para los dos.
+ */
+export interface SideLog {
+  weight?: number
+  reps?: number /** solo si el ejercicio es kind === 'reps' */
+  durationSeconds?: number /** solo si el ejercicio es kind === 'time' */
+  bodyWeightUsed?: number
+  extraLoad?: number
+}
+
 /** Una serie registrada durante un entreno. */
 export interface SetLog {
   setNumber: number
@@ -18,6 +31,14 @@ export interface SetLog {
    */
   bodyWeightUsed?: number
   extraLoad?: number
+  /**
+   * Ejercicios unilaterales (Fase 38.2): cuando están presentes, SUSTITUYEN a `weight`/`reps`/
+   * `durationSeconds`/`bodyWeightUsed`/`extraLoad` de arriba como fuente de verdad de esta serie
+   * — un ejercicio unilateral nunca rellena ambos a la vez. El resto de la app (volumen, PRs,
+   * historial) sabe leer de aquí cuando corresponde (`effectiveLoad`, `mergeSetIntoBest`, etc.).
+   */
+  left?: SideLog
+  right?: SideLog
 }
 
 export interface SessionExercise {

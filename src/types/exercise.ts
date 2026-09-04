@@ -27,4 +27,11 @@ export interface Exercise {
    * volumen y el 1RM estimado son conceptos de peso × reps, no de tiempo).
    */
   isBodyweight: boolean
+  /**
+   * Ejercicio unilateral, por lados (Fase 38.1, MEJORAS-12.md, p. ej. remo a una mano o zancadas):
+   * la serie registra izquierda y derecha por separado (`SetLog.left`/`right`) en vez de un único
+   * valor. Aplica tanto a `kind === 'reps'` como a `kind === 'time'`, y es compatible con
+   * `isBodyweight` (cada lado lleva su propio lastre/asistencia sobre el mismo peso corporal).
+   */
+  isUnilateral: boolean
 }

@@ -14,6 +14,7 @@ import {
   volumeByMuscleGroup,
 } from '../lib/workoutStats'
 import { computeAchievements } from '../lib/achievements'
+import { formatRecordValue } from '../lib/personalRecords'
 import { shareOrDownloadWorkoutPdf } from '../lib/pdf/shareWorkoutPdf'
 import { MUSCLE_GROUP_LABELS } from '../lib/exerciseLabels'
 import { IconCheck, IconShare, IconTrophy } from '../components/icons'
@@ -143,13 +144,7 @@ export function WorkoutSummary() {
             {prRecords.map((record) => (
               <li key={record.exerciseId} className="flex items-center justify-between text-sm">
                 <span>{exercisesById.get(record.exerciseId)?.name ?? 'Ejercicio'}</span>
-                <span className="font-medium tabular-nums">
-                  {record.bestWeight != null
-                    ? `${record.bestWeight} kg`
-                    : record.bestDurationSeconds != null
-                      ? `${record.bestDurationSeconds} s`
-                      : ''}
-                </span>
+                <span className="font-medium tabular-nums">{formatRecordValue(record)}</span>
               </li>
             ))}
           </ul>
