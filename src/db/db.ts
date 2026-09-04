@@ -135,6 +135,13 @@ export const DEFAULT_SETTINGS: Settings = {
  *       caso que `isArchived`/`isBodyweight` — booleano requerido en el tipo, así que hace falta
  *       `.upgrade()` para rellenar `false` en los ejercicios ya existentes. No se indexa (nunca
  *       se filtra por él, solo se lee al mostrar/registrar un ejercicio concreto).
+ *
+ * v13 — el seed marca como unilaterales cuatro ejercicios que por definición se hacen lado a
+ *       lado (zancadas, curl concentrado, plancha lateral, patada de glúteo en polea). Mismo
+ *       caso que "Zancadas" pasando a peso corporal en la v9: `db.on('populate')` solo siembra
+ *       una base nueva, así que quien ya tuviera la app instalada no vería el cambio sin
+ *       `.upgrade()` — y, como allí, solo si nadie ha editado ya el ejercicio (`isCustom`), para
+ *       no pisar la variante propia de quien ya lo hubiera personalizado.
  */
 class GymTrackerDB extends Dexie {
   settings!: Table<SettingsRow, number>
@@ -260,6 +267,20 @@ class GymTrackerDB extends Dexie {
           .modify((exercise: Exercise) => {
             exercise.isUnilateral = false
           })
+      })
+    this.version(13)
+      .stores({})
+      .upgrade(async (tx) => {
+        // Cuatro ejercicios del seed que por definición se hacen lado a lado (Fase 38.1 los
+        // dejó a "false" por defecto para todo el catálogo, sin distinguir estos): solo si
+        // nadie los ha editado ya (`isCustom`), a partir de ahí es la variante del usuario.
+        const ids = ['zancadas', 'curl-concentrado', 'plancha-lateral', 'patada-gluteo-polea']
+        for (const id of ids) {
+          const existing = await tx.table('exercises').get(id)
+          if (existing && !existing.isCustom) {
+            await tx.table('exercises').update(id, { isUnilateral: true })
+          }
+        }
       })
 
     // Se dispara una única vez, cuando la base de datos se crea por primera vez

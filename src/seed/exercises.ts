@@ -145,7 +145,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: true,
-    isUnilateral: false,
+    isUnilateral: true,
   },
   {
     id: 'peso-muerto-rumano',
@@ -269,7 +269,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
-    isUnilateral: false,
+    isUnilateral: true,
   },
 
   // Tríceps
@@ -323,7 +323,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
-    isUnilateral: false,
+    isUnilateral: true,
   },
   {
     id: 'mountain-climbers',
@@ -385,7 +385,7 @@ export const SEED_EXERCISES: Exercise[] = [
     isCustom: false,
     isArchived: false,
     isBodyweight: false,
-    isUnilateral: false,
+    isUnilateral: true,
   },
 
   // Cardio

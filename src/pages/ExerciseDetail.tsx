@@ -4,6 +4,7 @@ import { useExercise } from '../hooks/useExercise'
 import { useSessions } from '../hooks/useSessions'
 import { useRecord } from '../hooks/useRecord'
 import { computeExerciseHistory } from '../lib/workoutStats'
+import { computeRepMaxTable } from '../lib/personalRecords'
 import { formatDate } from '../lib/format'
 import { MUSCLE_GROUP_LABELS } from '../lib/exerciseLabels'
 import { ProgressChart } from '../components/ProgressChart'
@@ -93,6 +94,28 @@ export function ExerciseDetail() {
         </div>
       )}
 
+      {/* Fase 40: tabla de RMs estimadas — solo tiene sentido con peso y reps, no para tiempo.
+          Se oculta del todo si no hay ningún 1RM del que partir (sin series con peso todavía). */}
+      {exercise.kind === 'reps' &&
+        (record?.bestEst1RM != null || record?.bestLeft?.bestEst1RM != null || record?.bestRight?.bestEst1RM != null) && (
+          <div className="rounded-2xl border border-border bg-surface p-4">
+            <p className="font-medium">Repeticiones máximas estimadas</p>
+            <p className="text-xs text-ink-muted">
+              Estimación (fórmula de Epley) a partir de tu mejor serie — orientativa, no un dato medido.
+            </p>
+            {exercise.isUnilateral ? (
+              <div className="mt-3 flex flex-col gap-2">
+                <RepMaxTable sideLabel="Izquierda" oneRepMax={record?.bestLeft?.bestEst1RM} />
+                <RepMaxTable sideLabel="Derecha" oneRepMax={record?.bestRight?.bestEst1RM} />
+              </div>
+            ) : (
+              <div className="mt-3">
+                <RepMaxTable oneRepMax={record?.bestEst1RM} />
+              </div>
+            )}
+          </div>
+        )}
+
       {exercise.kind === 'reps' ? (
         <>
           <div className="flex gap-2">
@@ -124,6 +147,29 @@ export function ExerciseDetail() {
         </>
       ) : (
         <ProgressChart title="Mejor tiempo por sesión" unit="s" points={durationPoints} />
+      )}
+    </div>
+  )
+}
+
+/** Tabla 1/3/5/8/10RM estimada a partir de un 1RM (Fase 40); "sin datos" si ese lado no tiene ninguno. */
+function RepMaxTable({ sideLabel, oneRepMax }: { sideLabel?: string; oneRepMax: number | undefined }) {
+  const table = computeRepMaxTable(oneRepMax)
+
+  return (
+    <div className="rounded-xl bg-surface-2 p-3">
+      {sideLabel && <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">{sideLabel}</p>}
+      {table ? (
+        <div className="grid grid-cols-5 gap-1 text-center">
+          {table.map(({ reps, weight }) => (
+            <div key={reps}>
+              <p className="text-xs text-ink-muted">{reps}RM</p>
+              <p className="font-display text-lg tabular-nums">{weight}</p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-ink-muted">Sin datos suficientes todavía.</p>
       )}
     </div>
   )

@@ -8,6 +8,33 @@ export function estimateOneRepMax(weight: number, reps: number): number {
   return weight * (1 + reps / 30)
 }
 
+/** Inversa de Epley: peso = 1RM / (1 + reps/30) — cuánto deberías mover para N reps. */
+export function estimateWeightForReps(oneRepMax: number, reps: number): number {
+  return oneRepMax / (1 + reps / 30)
+}
+
+export interface RepMaxEstimate {
+  reps: number
+  weight: number
+}
+
+const REP_MAX_TARGETS = [1, 3, 5, 8, 10]
+
+/**
+ * Tabla de RMs estimadas (Fase 40, MEJORAS-12.md) a partir del mejor 1RM ya cacheado: cuánto
+ * peso deberías mover para 1/3/5/8/10 reps, según Epley. `undefined` si todavía no hay ningún
+ * 1RM del que partir (ejercicio de tiempo, o sin series con peso y reps registradas). El peso se
+ * redondea a los 0.5 kg más cercanos — son estimaciones, no hace falta más precisión que la que
+ * de verdad se puede cargar en una barra/mancuerna.
+ */
+export function computeRepMaxTable(oneRepMax: number | undefined): RepMaxEstimate[] | undefined {
+  if (oneRepMax == null) return undefined
+  return REP_MAX_TARGETS.map((reps) => ({
+    reps,
+    weight: Math.round(estimateWeightForReps(oneRepMax, reps) * 2) / 2,
+  }))
+}
+
 export type RecordCandidate = Omit<PersonalRecord, 'exerciseId' | 'achievedAt'>
 
 function maxDefined(a: number | undefined, b: number | undefined): number | undefined {
