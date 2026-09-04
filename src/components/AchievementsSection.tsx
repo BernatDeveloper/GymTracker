@@ -8,12 +8,13 @@ import { formatDate } from '../lib/format'
 import { staggerContainer, staggerItem } from '../lib/motion'
 import { IconCheck, IconLock } from './icons'
 
-const FAMILY_ORDER: AchievementFamily[] = ['entrenos', 'constancia', 'records', 'volumen', 'peso-corporal']
+const FAMILY_ORDER: AchievementFamily[] = ['entrenos', 'constancia', 'records', 'volumen', 'variedad', 'peso-corporal']
 const FAMILY_LABELS: Record<AchievementFamily, string> = {
   entrenos: 'Entrenos',
   constancia: 'Constancia',
   records: 'Récords',
   volumen: 'Volumen',
+  variedad: 'Variedad',
   'peso-corporal': 'Peso corporal',
 }
 

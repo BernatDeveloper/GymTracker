@@ -6,9 +6,11 @@ import { useExercises } from '../hooks/useExercises'
 import { useConfirm } from '../hooks/useConfirm'
 import { deleteRecord } from '../db/db'
 import { formatDate } from '../lib/format'
+import { MUSCLE_GROUP_FILTER_OPTIONS } from '../lib/exerciseLabels'
 import { staggerContainer, staggerItem, listItemExit } from '../lib/motion'
+import { FilterSelect } from './FilterSelect'
 import { IconTrash, IconTrophy } from './icons'
-import type { Exercise } from '../types/exercise'
+import type { Exercise, MuscleGroup } from '../types/exercise'
 import type { PersonalRecord } from '../types/record'
 
 /** Sección "PRs" de la pestaña Logros (Fase 28.1: antes era la página entera de `/prs`). */
@@ -20,6 +22,7 @@ export function RecordsSection() {
     [allExercises],
   )
   const [search, setSearch] = useState('')
+  const [muscleGroup, setMuscleGroup] = useState<MuscleGroup | 'todos'>('todos')
   const confirm = useConfirm()
   const searchId = useId()
 
@@ -43,29 +46,41 @@ export function RecordsSection() {
 
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase()
-    const filtered = query === '' ? allRows : allRows.filter((row) => row.exercise.name.toLowerCase().includes(query))
+    return allRows
+      .filter((row) => query === '' || row.exercise.name.toLowerCase().includes(query))
+      .filter((row) => muscleGroup === 'todos' || row.exercise.muscleGroup === muscleGroup)
     // Ya vienen ordenados por nombre desde `allRows`; sin filtro de orden (Fase 31.3), el buscador
-    // de la Fase 26.1 cubre de sobra encontrar uno concreto.
-    return filtered
-  }, [allRows, search])
+    // de la Fase 26.1 y el filtro de categoría (Fase 37.1) cubren de sobra encontrar uno concreto.
+  }, [allRows, search, muscleGroup])
 
   return (
     <div className="flex flex-col gap-4">
       {/* Fase 35.2: label visible ("Buscar ejercicio"), mismo estilo que el resto de buscadores
-          de la app — antes solo llevaba `aria-label`. */}
+          de la app — antes solo llevaba `aria-label`. Fase 37.1: filtro de categoría junto al
+          buscador, mismo patrón (ancho fijo + `text-sm` para igualar alturas) que en Ejercicios
+          (Fase 33.3/37.5). */}
       {allRows.length > 1 && (
-        <div className="flex flex-col gap-1">
-          <label htmlFor={searchId} className="text-xs font-medium text-ink-muted">
-            Buscar ejercicio
-          </label>
-          <input
-            id={searchId}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            type="search"
-            placeholder="Buscar ejercicio…"
-            className="rounded-xl border border-border bg-surface px-3 py-2.5 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
+        <div className="flex flex-wrap gap-2">
+          <FilterSelect
+            label="Grupo muscular"
+            value={muscleGroup}
+            options={MUSCLE_GROUP_FILTER_OPTIONS}
+            onChange={setMuscleGroup}
+            className="w-[140px] shrink-0"
           />
+          <div className="flex min-w-40 flex-1 flex-col gap-1">
+            <label htmlFor={searchId} className="text-xs font-medium text-ink-muted">
+              Buscar ejercicio
+            </label>
+            <input
+              id={searchId}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              type="search"
+              placeholder="Buscar ejercicio…"
+              className="rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
+            />
+          </div>
         </div>
       )}
 

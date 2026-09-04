@@ -7,15 +7,21 @@ import type { Exercise, ExerciseKind, MuscleGroup } from '../types/exercise'
 interface ExerciseFormProps {
   /** Si se pasa, el formulario edita este ejercicio en vez de crear uno nuevo. */
   exercise?: Exercise
+  /**
+   * Grupo muscular con el que arrancar un ejercicio NUEVO (Fase 37.4): p. ej. el filtro activo en
+   * la pantalla de Ejercicios, para no obligar a re-elegirlo si ya se estaba filtrando por él.
+   * Se ignora al editar (`exercise` manda) y el usuario puede cambiarlo igualmente.
+   */
+  initialMuscleGroup?: MuscleGroup
   /** Recibe el ejercicio creado/editado, para que quien abrió el formulario pueda usarlo al momento
    * (p. ej. seleccionarlo directamente desde el buscador de ejercicios, Fase 26.2). */
   onSaved: (exercise: Exercise) => void
 }
 
-export function ExerciseForm({ exercise, onSaved }: ExerciseFormProps) {
+export function ExerciseForm({ exercise, initialMuscleGroup, onSaved }: ExerciseFormProps) {
   const isEditing = Boolean(exercise)
   const [name, setName] = useState(exercise?.name ?? '')
-  const [muscleGroup, setMuscleGroup] = useState<MuscleGroup>(exercise?.muscleGroup ?? 'pecho')
+  const [muscleGroup, setMuscleGroup] = useState<MuscleGroup>(exercise?.muscleGroup ?? initialMuscleGroup ?? 'pecho')
   const [kind, setKind] = useState<ExerciseKind>(exercise?.kind ?? 'reps')
   const [isBodyweight, setIsBodyweight] = useState(exercise?.isBodyweight ?? false)
   const [notes, setNotes] = useState(exercise?.notes ?? '')

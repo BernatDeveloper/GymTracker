@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 
-/** Lista reactiva de rutinas, más recientemente editadas primero. */
+/** Lista reactiva de rutinas, en el orden manual que haya elegido el usuario (Fase 37.3). */
 export function useRoutines() {
-  return useLiveQuery(() => db.routines.orderBy('updatedAt').reverse().toArray(), [])
+  return useLiveQuery(() => db.routines.orderBy('order').toArray(), [])
 }

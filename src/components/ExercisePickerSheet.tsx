@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { useExercises } from '../hooks/useExercises'
-import { MUSCLE_GROUP_LABELS, MUSCLE_GROUPS } from '../lib/exerciseLabels'
+import { MUSCLE_GROUP_FILTER_OPTIONS, MUSCLE_GROUP_LABELS } from '../lib/exerciseLabels'
 import { FilterSelect } from './FilterSelect'
 import { Sheet } from './Sheet'
 import { ExerciseForm } from './ExerciseForm'
@@ -12,11 +12,6 @@ interface ExercisePickerSheetProps {
   onClose: () => void
   onSelect: (exercise: Exercise) => void
 }
-
-const MUSCLE_GROUP_FILTER_OPTIONS: { value: MuscleGroup | 'todos'; label: string }[] = [
-  { value: 'todos', label: 'Todos' },
-  ...MUSCLE_GROUPS,
-]
 
 export function ExercisePickerSheet({ open, onClose, onSelect }: ExercisePickerSheetProps) {
   const [search, setSearch] = useState('')

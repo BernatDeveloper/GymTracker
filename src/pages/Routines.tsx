@@ -1,14 +1,22 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { Reorder, useDragControls } from 'framer-motion'
 import { useRoutines } from '../hooks/useRoutines'
 import { useActiveWorkout } from '../hooks/useActiveWorkout'
 import { useConfirm } from '../hooks/useConfirm'
-import { deleteRoutine, duplicateRoutine, exportRoutineShare } from '../db/db'
+import { deleteRoutine, duplicateRoutine, exportRoutineShare, reorderRoutines } from '../db/db'
 import { shareOrDownloadJsonFile } from '../lib/fileExport'
 import { slugify } from '../lib/slug'
-import { staggerContainer, staggerItem, listItemExit } from '../lib/motion'
-import { IconCopy, IconDownload, IconPencil, IconPlus, IconShare, IconTrash, IconUpload } from '../components/icons'
+import {
+  IconCopy,
+  IconDownload,
+  IconGripVertical,
+  IconPencil,
+  IconPlus,
+  IconShare,
+  IconTrash,
+  IconUpload,
+} from '../components/icons'
 import type { Routine } from '../types/routine'
 
 const ALL_ROUTINES_ID = 'all'
@@ -124,84 +132,120 @@ export function Routines() {
         </p>
       )}
 
-      <motion.ul
-        variants={staggerContainer}
-        initial="hidden"
-        animate="show"
-        className="flex flex-col gap-3"
-      >
-        <AnimatePresence mode="popLayout">
-          {routines?.map((routine) => (
-            <motion.li
-              key={routine.id}
-              layout
-              variants={staggerItem}
-              exit={listItemExit}
-              className="rounded-2xl border border-border bg-surface p-4"
-            >
-            <Link to={`/rutinas/${routine.id}/editar`} className="block">
-              <p className="font-display text-2xl">{routine.name}</p>
-              <p className="mt-1 text-sm text-ink-muted">
-                {routine.exercises.length} ejercicio{routine.exercises.length === 1 ? '' : 's'}
-              </p>
-            </Link>
+      {/* Fase 37.3: arrastrable con asa propia (mismo patrón que los ejercicios de una rutina,
+          Fase 21.1, y el plan del entreno en vivo) — el asa evita que el gesto de arrastre choque
+          con el toque normal en el nombre (navega a editar) o los botones de la tarjeta.
+          `Reorder.Group` usa directamente `routines` (consulta reactiva de Dexie): al soltar,
+          `onReorder` persiste el orden nuevo y la consulta vuelve a emitir ya con ese orden. */}
+      {routines && routines.length > 0 && (
+        <Reorder.Group
+          as="ul"
+          axis="y"
+          values={routines}
+          onReorder={(next) => void reorderRoutines(next.map((r) => r.id))}
+          className="flex flex-col gap-3"
+        >
+          {routines.map((routine) => (
+            <DraggableRoutineCard key={routine.id} routine={routine}>
+              {(dragHandle) => (
+                <>
+                  <div className="flex items-start gap-2">
+                    {dragHandle}
+                    <Link to={`/rutinas/${routine.id}/editar`} className="min-w-0 flex-1">
+                      <p className="font-display text-2xl">{routine.name}</p>
+                      <p className="mt-1 text-sm text-ink-muted">
+                        {routine.exercises.length} ejercicio{routine.exercises.length === 1 ? '' : 's'}
+                      </p>
+                    </Link>
+                  </div>
 
-            <button
-              type="button"
-              onClick={() => handleStart(routine)}
-              disabled={Boolean(session)}
-              title={session ? 'Termina tu entreno actual primero' : undefined}
-              className="mt-3 w-full rounded-2xl bg-accent py-2.5 text-sm font-semibold text-accent-ink transition-transform active:scale-95 disabled:opacity-40"
-            >
-              Empezar entreno
-            </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStart(routine)}
+                    disabled={Boolean(session)}
+                    title={session ? 'Termina tu entreno actual primero' : undefined}
+                    className="mt-3 w-full rounded-2xl bg-accent py-2.5 text-sm font-semibold text-accent-ink transition-transform active:scale-95 disabled:opacity-40"
+                  >
+                    Empezar entreno
+                  </button>
 
-            {/* Fase 20.1/30.1/31.9: en grid a partes iguales (nunca `ml-auto` + ancho de
-                contenido). Con 4 acciones, en dos filas de 2 hasta que haya sitio de sobra para
-                una sola fila (probado visualmente 320-540px: a 420px ya cabían, pero muy justo —
-                480px deja margen real y evita que se amontonen antes de reorganizarse). */}
-            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 min-[480px]:grid-cols-4">
-              <Link
-                to={`/rutinas/${routine.id}/editar`}
-                aria-label="Editar rutina"
-                className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
-              >
-                <IconPencil className="size-4 shrink-0" />
-                <span>Editar</span>
-              </Link>
-              <button
-                type="button"
-                onClick={() => duplicateRoutine(routine.id)}
-                aria-label="Duplicar rutina"
-                className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
-              >
-                <IconCopy className="size-4 shrink-0" />
-                <span>Duplicar</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleShare(routine)}
-                disabled={sharingId === routine.id}
-                aria-label="Compartir rutina"
-                className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink disabled:opacity-40"
-              >
-                <IconShare className="size-4 shrink-0" />
-                <span>{sharingId === routine.id ? 'Compartiendo…' : 'Compartir'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDelete(routine)}
-                aria-label="Borrar rutina"
-                className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
-              >
-                <IconTrash className="size-4 shrink-0" />
-                <span>Borrar</span>
-              </button>
-            </div>
-            </motion.li>
+                  {/* Fase 20.1/30.1/31.9: en grid a partes iguales (nunca `ml-auto` + ancho de
+                      contenido). Con 4 acciones, en dos filas de 2 hasta que haya sitio de sobra
+                      para una sola fila (probado visualmente 320-540px: a 420px ya cabían, pero
+                      muy justo — 480px deja margen real y evita que se amontonen antes de
+                      reorganizarse). */}
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3 min-[480px]:grid-cols-4">
+                    <Link
+                      to={`/rutinas/${routine.id}/editar`}
+                      aria-label="Editar rutina"
+                      className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+                    >
+                      <IconPencil className="size-4 shrink-0" />
+                      <span>Editar</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => duplicateRoutine(routine.id)}
+                      aria-label="Duplicar rutina"
+                      className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+                    >
+                      <IconCopy className="size-4 shrink-0" />
+                      <span>Duplicar</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleShare(routine)}
+                      disabled={sharingId === routine.id}
+                      aria-label="Compartir rutina"
+                      className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink disabled:opacity-40"
+                    >
+                      <IconShare className="size-4 shrink-0" />
+                      <span>{sharingId === routine.id ? 'Compartiendo…' : 'Compartir'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(routine)}
+                      aria-label="Borrar rutina"
+                      className="flex items-center justify-center gap-1.5 rounded-full border border-border px-2 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:text-ink"
+                    >
+                      <IconTrash className="size-4 shrink-0" />
+                      <span>Borrar</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </DraggableRoutineCard>
           ))}
-        </AnimatePresence>
-      </motion.ul>
+        </Reorder.Group>
+      )}
     </div>
+  )
+}
+
+/** Tarjeta arrastrable de una rutina: `useDragControls` por-item, activado solo desde el asa. */
+function DraggableRoutineCard({ routine, children }: { routine: Routine; children: (dragHandle: ReactNode) => ReactNode }) {
+  const dragControls = useDragControls()
+  const dragHandle = (
+    <button
+      type="button"
+      aria-label="Arrastrar para reordenar"
+      onPointerDown={(event) => dragControls.start(event)}
+      className="mt-1 shrink-0 cursor-grab touch-none rounded-lg p-1 text-ink-muted active:cursor-grabbing"
+    >
+      <IconGripVertical className="size-4" />
+    </button>
+  )
+
+  return (
+    <Reorder.Item
+      value={routine}
+      dragListener={false}
+      dragControls={dragControls}
+      layout
+      whileDrag={{ scale: 1.02, boxShadow: '0 12px 28px -8px rgb(0 0 0 / 0.35)' }}
+      className="rounded-2xl border border-border bg-surface p-4"
+    >
+      {children(dragHandle)}
+    </Reorder.Item>
   )
 }

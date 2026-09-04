@@ -44,6 +44,9 @@ export function normalizeBackupForCurrentSchema(backup: Backup): Backup {
         isBodyweight: exercise.isBodyweight ?? false,
       }),
     ),
+    // Un backup de antes de la v11 (Fase 37.3) no tiene `order`: se rellena con la posición que
+    // ya traía en el archivo, igual que la migración de Dexie usaba el orden implícito de antes.
+    routines: backup.routines.map((routine, index) => ({ ...routine, order: routine.order ?? index })),
     bodyWeights: backup.bodyWeights ?? [],
     achievementUnlocks: backup.achievementUnlocks ?? [],
   }

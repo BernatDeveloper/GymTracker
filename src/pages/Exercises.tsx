@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useExercises } from '../hooks/useExercises'
-import { EXERCISE_KIND_LABELS, MUSCLE_GROUPS, MUSCLE_GROUP_LABELS } from '../lib/exerciseLabels'
+import { EXERCISE_KIND_LABELS, MUSCLE_GROUP_FILTER_OPTIONS, MUSCLE_GROUP_LABELS } from '../lib/exerciseLabels'
 import { Sheet } from '../components/Sheet'
 import { ExerciseForm } from '../components/ExerciseForm'
 import { FilterSelect } from '../components/FilterSelect'
@@ -9,11 +9,6 @@ import { useConfirm } from '../hooks/useConfirm'
 import { archiveExercise, findRoutinesUsingExercise, restoreExercise } from '../db/db'
 import { staggerContainer, staggerItem, listItemExit } from '../lib/motion'
 import type { Exercise, MuscleGroup } from '../types/exercise'
-
-const MUSCLE_GROUP_FILTER_OPTIONS: { value: MuscleGroup | 'todos'; label: string }[] = [
-  { value: 'todos', label: 'Todos' },
-  ...MUSCLE_GROUPS,
-]
 
 export function Exercises() {
   const [search, setSearch] = useState('')
@@ -87,7 +82,7 @@ export function Exercises() {
             onChange={(event) => setSearch(event.target.value)}
             type="search"
             placeholder="Buscar ejercicio…"
-            className="rounded-xl border border-border bg-surface px-3 py-2.5 text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
+            className="rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
           />
         </div>
       </div>
@@ -170,6 +165,7 @@ export function Exercises() {
         {formTarget && (
           <ExerciseForm
             exercise={formTarget === 'create' ? undefined : formTarget}
+            initialMuscleGroup={formTarget === 'create' && muscleGroup !== 'todos' ? muscleGroup : undefined}
             onSaved={() => setFormTarget(null)}
           />
         )}

@@ -123,6 +123,13 @@ export const DEFAULT_SETTINGS: Settings = {
  *       `reminderDays`, `reminderTime` y `streakNudgeEnabled`, y de cada `routine` el campo
  *       `description`. Sin esto, esos campos se quedarían huérfanos en disco (nadie los borra
  *       solo por dejar de leerlos) y el backup exportado seguiría arrastrándolos indefinidamente.
+ *
+ * v11 — `routines` gana `order` (reordenar rutinas a mano, MEJORAS-12.md Fase 37.3): campo
+ *       numérico requerido, así que hace falta `.upgrade()` para rellenarlo en las rutinas ya
+ *       existentes — se les asigna el mismo orden que ya tenían de forma implícita (más
+ *       recientemente actualizada primero) para que a nadie se le reordene la lista de golpe al
+ *       actualizar. Se indexa (`routines: 'id, updatedAt, order'`) porque `useRoutines()` pasa a
+ *       ordenar por este campo en vez de por `updatedAt`.
  */
 class GymTrackerDB extends Dexie {
   settings!: Table<SettingsRow, number>
@@ -226,6 +233,19 @@ class GymTrackerDB extends Dexie {
             delete routine.description
           })
       })
+    this.version(11)
+      .stores({
+        routines: 'id, updatedAt, order',
+      })
+      .upgrade(async (tx) => {
+        // Asigna `order` según el orden implícito de siempre (más reciente primero), para que la
+        // lista no salte al actualizar: la rutina más recientemente editada queda con el `order`
+        // más bajo (aparece primera), igual que ya pasaba ordenando por `updatedAt` descendente.
+        const routines = await tx.table('routines').orderBy('updatedAt').reverse().toArray()
+        for (let i = 0; i < routines.length; i++) {
+          await tx.table('routines').update(routines[i].id, { order: i })
+        }
+      })
 
     // Se dispara una única vez, cuando la base de datos se crea por primera vez
     // (a diferencia de comprobar `count() === 0` desde React, esto no tiene condición
@@ -311,9 +331,16 @@ interface RoutineInput {
   exercises: RoutineExercise[]
 }
 
+/** El `order` que deja una rutina PRIMERA de la lista (Fase 37.3): el más bajo existente, menos 1. */
+async function topRoutineOrder(): Promise<number> {
+  const first = await db.routines.orderBy('order').first()
+  return (first?.order ?? 0) - 1
+}
+
 export async function createRoutine(input: RoutineInput) {
   const now = Date.now()
-  const routine: Routine = { id: crypto.randomUUID(), createdAt: now, updatedAt: now, ...input }
+  const order = await topRoutineOrder()
+  const routine: Routine = { id: crypto.randomUUID(), createdAt: now, updatedAt: now, order, ...input }
   await db.routines.add(routine)
   return routine
 }
@@ -336,9 +363,17 @@ export async function duplicateRoutine(id: string) {
     name: `${original.name} (copia)`,
     createdAt: now,
     updatedAt: now,
+    order: await topRoutineOrder(),
   }
   await db.routines.add(copy)
   return copy
+}
+
+/** Reordenamiento manual de rutinas (Fase 37.3): reescribe `order` como 0..n-1 según `orderedIds`. */
+export async function reorderRoutines(orderedIds: string[]) {
+  await db.transaction('rw', db.routines, async () => {
+    await Promise.all(orderedIds.map((id, index) => db.routines.update(id, { order: index })))
+  })
 }
 
 // ---- Fase 30 (MEJORAS-5.md): compartir rutinas entre usuarios --------------------------------
@@ -407,7 +442,10 @@ export async function importRoutineShare(
     }
 
     const now = Date.now()
-    for (const routine of share.routines) {
+    // Las importadas se colocan primero (Fase 37.3), como cualquier rutina nueva — conservando
+    // el orden relativo entre ellas si se importa más de una a la vez.
+    const baseOrder = (await topRoutineOrder()) - (share.routines.length - 1)
+    for (const [index, routine] of share.routines.entries()) {
       const newRoutine: Routine = {
         ...routine,
         id: crypto.randomUUID(),
@@ -417,6 +455,7 @@ export async function importRoutineShare(
         })),
         createdAt: now,
         updatedAt: now,
+        order: baseOrder + index,
       }
       await db.routines.add(newRoutine)
     }
@@ -724,7 +763,12 @@ async function catchUpAchievementUnlocks(): Promise<Achievement[]> {
   const newlyAchieved = achievements.filter((a) => a.achieved && !existing.has(a.id))
   if (newlyAchieved.length === 0) return []
 
-  await db.achievementUnlocks.bulkAdd(
+  // `bulkPut`, no `bulkAdd`: dos llamadas concurrentes a esta función (p. ej. StrictMode montando
+  // dos veces el efecto de `App.tsx` que llama a `reconcileAchievementUnlocks()`) pueden calcular
+  // el mismo logro como "recién conseguido" antes de que ninguna haya escrito nada — con `bulkAdd`
+  // la segunda escritura choca con un `ConstraintError` (clave duplicada); `bulkPut` sencillamente
+  // sobrescribe con el mismo valor, sin error.
+  await db.achievementUnlocks.bulkPut(
     newlyAchieved.map((a) => ({ id: a.id, achievedAt: a.achievedAt ?? Date.now() })),
   )
   return newlyAchieved

@@ -24,4 +24,10 @@ export interface Routine {
   exercises: RoutineExercise[]
   createdAt: number
   updatedAt: number
+  /**
+   * Orden manual de la lista de rutinas (Fase 37.3, MEJORAS-12.md), ascendente — no relativo a
+   * `updatedAt`. Las rutinas nuevas/duplicadas se colocan primero (el valor más bajo existente
+   * menos 1), como ya venía pasando de forma implícita al ordenar por `updatedAt` descendente.
+   */
+  order: number
 }

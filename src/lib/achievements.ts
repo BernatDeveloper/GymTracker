@@ -3,7 +3,7 @@ import type { PersonalRecord } from '../types/record'
 import { sessionVolume } from './workoutStats'
 import { computeMaxWeeklyStreakEver, countWeeksMeetingGoal, dateOfNthGoalMet } from './streaks'
 
-export type AchievementFamily = 'entrenos' | 'constancia' | 'volumen' | 'records' | 'peso-corporal'
+export type AchievementFamily = 'entrenos' | 'constancia' | 'volumen' | 'records' | 'peso-corporal' | 'variedad'
 
 export interface Achievement {
   id: string
@@ -17,11 +17,13 @@ export interface Achievement {
   progress?: { current: number; target: number }
 }
 
-const WORKOUT_COUNT_MILESTONES = [1, 10, 25, 50, 100]
-const VOLUME_MILESTONES_KG = [10_000, 50_000, 100_000]
-const STREAK_MILESTONES_WEEKS = [2, 4, 8]
-const PR_COUNT_MILESTONES = [5, 10, 25]
+const WORKOUT_COUNT_MILESTONES = [1, 10, 25, 50, 100, 250]
+const VOLUME_MILESTONES_KG = [10_000, 50_000, 100_000, 250_000]
+const STREAK_MILESTONES_WEEKS = [2, 4, 8, 12]
+const PR_COUNT_MILESTONES = [5, 10, 25, 50]
 const GOAL_MET_MILESTONES = [5, 10, 25]
+/** Fase 37.2: variedad de ejercicios distintos entrenados (al menos una serie completada). */
+const DISTINCT_EXERCISE_MILESTONES = [5, 15, 30]
 
 /**
  * Catálogo de logros (Fase 12.2, MEJORAS.md; ampliado en la Fase 28.2), derivado al vuelo de
@@ -132,6 +134,33 @@ export function computeAchievements(
     achieved: firstBodyweightSet != null,
     achievedAt: firstBodyweightSet?.session.endTime,
   })
+
+  // Fase 37.2: variedad — cuántos ejercicios DISTINTOS se han llegado a entrenar en total, no
+  // cuántas series. Fecha de cada hito = cuándo se entrenó por primera vez ese ejercicio N-ésimo
+  // (orden cronológico de "primera vez"), útil para ver si el entreno se está diversificando.
+  const firstTrainedAt = new Map<string, number>()
+  for (const session of finished) {
+    if (!session.endTime) continue
+    for (const exercise of session.exercises) {
+      if (firstTrainedAt.has(exercise.exerciseId)) continue
+      if (exercise.sets.some((set) => set.completed)) {
+        firstTrainedAt.set(exercise.exerciseId, session.endTime)
+      }
+    }
+  }
+  const distinctExerciseDates = [...firstTrainedAt.values()].sort((a, b) => a - b)
+  for (const milestone of DISTINCT_EXERCISE_MILESTONES) {
+    const achieved = distinctExerciseDates.length >= milestone
+    achievements.push({
+      id: `distinct-exercises-${milestone}`,
+      family: 'variedad',
+      title: `${milestone} ejercicios distintos`,
+      description: `Has entrenado ${milestone} ejercicios diferentes al menos una vez.`,
+      achieved,
+      achievedAt: achieved ? distinctExerciseDates[milestone - 1] : undefined,
+      progress: { current: distinctExerciseDates.length, target: milestone },
+    })
+  }
 
   return achievements
 }

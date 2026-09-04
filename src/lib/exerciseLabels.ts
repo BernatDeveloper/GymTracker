@@ -17,6 +17,12 @@ export const MUSCLE_GROUP_LABELS = Object.fromEntries(
   MUSCLE_GROUPS.map((g) => [g.value, g.label]),
 ) as Record<MuscleGroup, string>
 
+/** Opciones de `MUSCLE_GROUPS` con "Todos" delante, para los filtros de grupo muscular (Fase 32/37.1). */
+export const MUSCLE_GROUP_FILTER_OPTIONS: { value: MuscleGroup | 'todos'; label: string }[] = [
+  { value: 'todos', label: 'Todos' },
+  ...MUSCLE_GROUPS,
+]
+
 export const EXERCISE_KINDS: { value: ExerciseKind; label: string }[] = [
   { value: 'reps', label: 'Repeticiones' },
   { value: 'time', label: 'Tiempo' },
